@@ -1,7 +1,7 @@
 # Graph Report - local video generation  (2026-12-29)
 
 ## Corpus Check
-- 43 files · ~77,798 words
+- 43 files · ~77,813 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 11 file(s) not represented in the graph (top: .ttf 6, (none) 5)
 
@@ -9,6 +9,11 @@
 - 339 nodes · 641 edges · 22 communities (15 shown, 7 thin omitted)
 - Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 36 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
+
+## Graph Freshness
+- Built from commit: `97158fc9`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - server.mjs

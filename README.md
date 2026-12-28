@@ -11,8 +11,8 @@ Zero npm dependencies. Powered by Node.js, Playwright Chromium (4× parallel Can
 **Prerequisites:** `node` (18+), `python3` (3.10+), `ffmpeg`, `ffprobe`, `curl`.
 
 ```bash
-git clone <your-repo-url> reel-studio
-cd reel-studio
+git clone https://github.com/rishukumark19/local-video-generation.git
+cd local-video-generation
 chmod +x setup.sh
 ./setup.sh          # creates studio/.venv, installs deps + Chromium + Kokoro fp16 (~205 MB)
 # Optional full fp32 voice model (~353 MB): ./setup.sh --fp32
@@ -20,6 +20,11 @@ chmod +x setup.sh
 cd studio
 npm start           # opens http://127.0.0.1:4173
 ```
+
+**Starting a new AI coding chat in this repo?** Just say:
+> `Read AGENTS.md first.`
+
+(That loads the compact `graphify-out/GRAPH_REPORT.md` map + `docs/PROGRESS.md` + `docs/LEARNINGS.md` without wasting tokens reading all source files.)
 
 ### Does cloning to another folder produce the exact same quality?
 **Yes**, with one automatic one-time step (`./setup.sh`):
@@ -73,14 +78,7 @@ Open **Settings** in the UI to point Reel Studio at a local Ollama instance (inc
   docker run --rm -p 4173:4173 reel-studio
   ```
 
-## Pushing to GitHub
-```bash
-git init
-bash scripts/install_hooks.sh
-git add .
-git commit -m "Initial release: Reel Studio (free local 9:16 video engine)"
-git branch -M main
-git remote add origin https://github.com/<you>/<repo>.git
-git push -u origin main
-```
-`studio/.env.local`, `studio/.venv/`, `studio/assets/kokoro/`, `graphify-out/cache/`, and `studio/outputs/*.mp4` are ignored by `.gitignore`.
+## Repository & Git Workflow
+- **Remote:** `https://github.com/rishukumark19/local-video-generation.git` (`main`)
+- Committing code or docs automatically refreshes `graphify-out/` once you run `bash scripts/install_hooks.sh`.
+- `studio/.env.local`, `studio/.venv/`, `studio/assets/kokoro/`, `graphify-out/cache/`, and `studio/outputs/*.mp4` are ignored by `.gitignore`.
