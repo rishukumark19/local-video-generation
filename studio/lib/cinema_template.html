@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="./cinema/styles.css" />
+<link rel="stylesheet" href="./cinema/editorial.css" />
+<link rel="stylesheet" href="./cinema/pro.css" />
+<link rel="stylesheet" href="./cinema/heist_pro.css" />
+</head>
+<body>
+<div id="stage">
+  <div id="scenesRoot"></div>
+  <canvas id="fx"></canvas>
+  <canvas id="grain"></canvas>
+  <div class="scanlines" id="scanlines"></div>
+  <div class="frame-ticks" id="frameTicks"></div>
+  <div class="cut-flash" id="cutFlash"></div>
+  <div class="vignette"></div>
+  <div id="captionBox"></div>
+  <div id="progTrack"><div id="progFill"></div></div>
+  <div id="hudBadge" hidden>AI-generated</div>
+  <div id="hudCredit"></div>
+</div>
+<script src="./cinema/utils.js"></script>
+<script src="./cinema/fx.js"></script>
+<script src="./cinema/scenes_motion.js"></script>
+<script src="./cinema/scenes_motion_pro.js"></script>
+<script src="./cinema/scenes_heist_pro.js"></script>
+<script src="./cinema/scenes_editorial.js"></script>
+<script src="./cinema/scenes_core.js"></script>
+<script src="./cinema/engine.js"></script>
+</body>
+</html>

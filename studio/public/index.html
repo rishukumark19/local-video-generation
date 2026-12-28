@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reel Studio — Turn words into reels</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="top__inner">
+      <button class="brand" id="goHomeBtn" type="button">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span>Reel Studio</span>
+      </button>
+      <nav class="nav" aria-label="Primary">
+        <button class="nav__btn is-active" data-view="create" type="button">Create</button>
+        <button class="nav__btn" data-view="history" type="button">History</button>
+        <button class="nav__btn" data-view="settings" type="button">Settings</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- CREATE VIEW -->
+    <section class="view is-active" id="view-create">
+      <div class="center">
+        <h1 class="headline">Turn any idea into a reel.</h1>
+        <p class="subhead">Type a topic. Get a narrated, animated 9:16 video with captions, music, and sound effects — rendered locally at ₹0.</p>
+
+        <form class="composer" id="promptForm">
+          <textarea
+            id="promptInput"
+            rows="3"
+            placeholder="e.g. The 1911 Mona Lisa heist, or how bullet trains copied a bird…"
+            required
+          ></textarea>
+          <div class="composer__bar">
+            <div class="chips" role="group" aria-label="Style">
+              <button type="button" class="chip is-active" data-style="auto">Auto</button>
+              <button type="button" class="chip" data-style="tabloid">Tabloid</button>
+              <button type="button" class="chip" data-style="blueprint">Blueprint</button>
+              <button type="button" class="chip" data-style="space">Documentary</button>
+            </div>
+            <div class="composer__right">
+              <div class="voice-toggle" role="group" aria-label="Voice">
+                <button type="button" class="vbtn is-active" data-voice="mona_male" title="Mona Lisa male · tight tempo">Male</button>
+                <button type="button" class="vbtn" data-voice="train_female" title="Shinkansen female · steady tempo">Female</button>
+              </div>
+              <select id="lengthSelect" aria-label="Length">
+                <option value="30">30s</option>
+                <option value="45">45s</option>
+                <option value="60">60s</option>
+              </select>
+              <button type="submit" class="gen-btn" id="generateBtn">Generate</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="suggestions" id="suggestions">
+          <button type="button" class="suggest" data-prompt="The 1911 Mona Lisa heist from the Louvre" data-style="tabloid">Mona Lisa heist</button>
+          <button type="button" class="suggest" data-prompt="How the kingfisher bird inspired Japan's Shinkansen bullet train" data-style="blueprint">Bullet train &amp; kingfisher</button>
+          <button type="button" class="suggest" data-prompt="How 99% of the internet crosses the ocean floor through submarine cables" data-style="space">Undersea internet cables</button>
+        </div>
+
+        <!-- LIVE GENERATION PROGRESS CARD -->
+        <div class="job-card" id="jobCard" hidden>
+          <div class="job-card__top">
+            <div>
+              <div class="job-card__title" id="jobPromptLabel">Generating…</div>
+              <div class="job-card__detail" id="jobDetailLabel">Starting pipeline</div>
+            </div>
+            <div class="job-timer" id="jobTimer">00:00</div>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="jobBar"></div></div>
+          <ol class="steps" id="jobSteps"></ol>
+          <div class="job-error" id="jobError" hidden></div>
+        </div>
+
+        <!-- FINISHED VIDEO RESULT -->
+        <div class="result-card" id="resultCard" hidden>
+          <div class="result-card__video">
+            <video id="resultVideo" controls playsinline></video>
+          </div>
+          <div class="result-card__info">
+            <div class="result-card__title" id="resultTitle">Your reel is ready</div>
+            <div class="result-card__meta" id="resultMeta"></div>
+            <div class="result-actions">
+              <a class="gen-btn" id="resultDownload" href="#" download>Download MP4</a>
+              <button class="sec-btn" type="button" id="enhanceBtn">Enhance &amp; redo</button>
+              <button class="sec-btn" type="button" id="makeAnotherBtn">Make another</button>
+            </div>
+            <div class="analysis-box" id="analysisBox" hidden>
+              <div class="analysis-box__head">
+                <strong>Self-analysis &amp; upgrades</strong>
+                <span id="analysisSource"></span>
+              </div>
+              <div class="analysis-metrics" id="analysisMetrics"></div>
+              <ul class="analysis-list" id="analysisList"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SAMPLES -->
+      <section class="samples">
+        <div class="samples__head">
+          <h2>Samples</h2>
+          <span>Click to watch</span>
+        </div>
+        <div class="samples__grid" id="samplesGrid"></div>
+      </section>
+    </section>
+
+    <!-- HISTORY VIEW -->
+    <section class="view" id="view-history">
+      <div class="narrow">
+        <div class="view-head">
+          <h1>History</h1>
+          <button class="sec-btn" id="refreshHistoryBtn" type="button">Refresh</button>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS VIEW -->
+    <section class="view" id="view-settings">
+      <div class="narrow">
+        <div class="view-head">
+          <h1>Settings</h1>
+        </div>
+
+        <div class="panel-box">
+          <h3>Local AI (Ollama / Unsloth GGUF)</h3>
+          <p class="desc">Optional. Connect a local Ollama model (including fine-tuned Unsloth GGUFs) for fully offline script writing.</p>
+          <div class="grid-2">
+            <label class="field">
+              <span>Ollama URL</span>
+              <input type="text" id="ollamaUrl" value="http://127.0.0.1:11434" />
+            </label>
+            <label class="field">
+              <span>Model</span>
+              <input type="text" id="ollamaModel" placeholder="e.g. qwen2.5:7b-instruct" />
+            </label>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="sec-btn" id="testOllamaBtn">Test connection</button>
+            <button type="button" class="gen-btn" id="saveSettingsBtn">Save</button>
+            <span class="note" id="settingsNote"></span>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <h3>Optional Cloud Script Key</h3>
+          <p class="desc">Only needed if you want OpenRouter (Gemini/Claude) to write custom scripts instead of the built-in local planner.</p>
+          <label class="field">
+            <span>OpenRouter API Key</span>
+            <input type="password" id="openRouterKey" placeholder="sk-or-…" />
+          </label>
+        </div>
+
+        <div class="panel-box">
+          <h3>System</h3>
+          <div class="sys-list" id="sysList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- SAMPLE VIDEO LIGHTBOX -->
+  <dialog class="lightbox" id="sampleDialog">
+    <div class="lightbox__top">
+      <div>
+        <div class="lightbox__title" id="lbTitle"></div>
+        <div class="lightbox__meta" id="lbMeta"></div>
+      </div>
+      <button type="button" class="close-btn" id="lbCloseBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="lightbox__video">
+      <video id="lbVideo" controls playsinline></video>
+    </div>
+    <div class="lightbox__foot">
+      <button type="button" class="sec-btn" id="lbTryBtn">Use this prompt</button>
+      <a class="gen-btn" id="lbDownload" href="#" download>Download MP4</a>
+    </div>
+  </dialog>
+
+  <script type="module" src="/app_simple.js"></script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+/* Cinema v6 Pro — Broadcast Deep-Space Palette (Obsidian #07090e · Solar Gold #e6c280 · Ice Silver #c6dcf0) */
+
+.pro-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; }
+.pro-vfx-layer { position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: hidden; }
+.pro-craft-img {
+  position: absolute; transform-origin: 28% 36%;
+  filter: drop-shadow(0 calc(var(--s) * 16px) calc(var(--s) * 44px) rgba(230, 194, 128, 0.16))
+          contrast(1.06) brightness(1.04) saturate(1.06);
+  will-change: transform;
+}
+.pro-top-scrim {
+  position: absolute; top: 0; left: 0; right: 0; height: 34%; z-index: 12; pointer-events: none;
+  background: linear-gradient(180deg, rgba(6, 8, 13, 0.86) 0%, rgba(6, 8, 13, 0.36) 62%, transparent 100%);
+}
+.pro-bot-scrim {
+  position: absolute; bottom: 0; left: 0; right: 0; height: 34%; z-index: 12; pointer-events: none;
+  background: linear-gradient(0deg, rgba(5, 7, 11, 0.94) 0%, rgba(5, 7, 11, 0.56) 56%, transparent 100%);
+}
+
+/* Refined JPL editorial typography — tighter, sharper, no SaaS box bloat */
+.pro-head {
+  position: relative; z-index: 18;
+  display: flex; flex-direction: column; gap: calc(var(--s) * 8px);
+  padding: calc(var(--s) * 62px) calc(var(--s) * 38px) 0;
+}
+.pro-head.is-bottom {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--s) * 172px);
+  padding: 0 calc(var(--s) * 38px);
+}
+.pro-head.is-center {
+  position: absolute; inset: 0;
+  padding: calc(var(--s) * 48px) calc(var(--s) * 40px) calc(var(--s) * 116px);
+  justify-content: center; align-items: center; text-align: center;
+}
+.pro-kicker {
+  font-family: "JetBrains Mono", monospace;
+  font-size: calc(var(--s) * 10.5px); font-weight: 700;
+  letter-spacing: 0.22em; text-transform: uppercase;
+  color: rgba(230, 194, 128, 0.92);
+  display: inline-flex; align-items: center; gap: calc(var(--s) * 9px);
+}
+.pro-kicker::before {
+  content: ""; width: calc(var(--s) * 16px); height: 1px; background: #e6c280; display: inline-block;
+}
+.pro-title {
+  font-family: "DM Serif Display", Georgia, serif;
+  font-weight: 400; line-height: 1.01; letter-spacing: -0.015em;
+  color: #f4f1ea;
+  text-shadow: 0 calc(var(--s) * 4px) calc(var(--s) * 26px) rgba(0, 0, 0, 0.72);
+}
+.pro-wmask { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: calc(var(--s) * 4px); margin-right: 0.19em; }
+.pro-win { display: inline-block; will-change: transform, opacity; }
+.pro-sub {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: calc(var(--s) * 16.5px); font-weight: 600; line-height: 1.38;
+  color: rgba(212, 224, 238, 0.84); max-width: 92%;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
+}
+
+/* Minimal top & bottom telemetry strips (ultra-thin 1px hairlines) */
+.pro-hud-top {
+  position: absolute; top: calc(var(--s) * 28px); left: calc(var(--s) * 38px); right: calc(var(--s) * 38px);
+  display: flex; justify-content: space-between; align-items: center;
+  padding-bottom: calc(var(--s) * 9px); border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  z-index: 18; font-family: "JetBrains Mono", monospace; font-size: calc(var(--s) * 9.5px);
+  letter-spacing: 0.16em; text-transform: uppercase; color: rgba(220, 230, 242, 0.62);
+}
+.pro-hud-top strong { color: #e6c280; font-weight: 700; }
+.pro-hud-bot {
+  position: absolute; left: calc(var(--s) * 38px); right: calc(var(--s) * 38px);
+  bottom: calc(var(--s) * 182px); z-index: 18;
+  display: flex; justify-content: space-between; align-items: flex-end;
+  padding-top: calc(var(--s) * 12px); border-top: 1px solid rgba(230, 194, 128, 0.24);
+}
+.pro-m-lbl { font-family: "JetBrains Mono", monospace; font-size: calc(var(--s) * 9.5px); letter-spacing: 0.18em; color: rgba(210, 222, 236, 0.56); margin-bottom: calc(var(--s) * 3px); }
+.pro-m-val { font-family: "JetBrains Mono", monospace; font-size: calc(var(--s) * 20px); font-weight: 700; color: #f4f1ea; font-variant-numeric: tabular-nums; }
+.pro-m-val.is-gold { color: #e6c280; }
+
+/* Focus Loupe Pro — ultra-fine NASA reticle + refractive glass lens */
+.pro-loupe {
+  position: absolute; width: calc(var(--s) * 124px); height: calc(var(--s) * 124px);
+  border-radius: 50%; overflow: hidden; z-index: 18; pointer-events: none;
+  border: calc(var(--s) * 1.8px) solid rgba(230, 194, 128, 0.92);
+  box-shadow:
+    0 0 0 calc(var(--s) * 5px) rgba(230, 194, 128, 0.12),
+    inset 0 0 calc(var(--s) * 20px) rgba(198, 220, 240, 0.24),
+    0 calc(var(--s) * 20px) calc(var(--s) * 50px) rgba(0, 0, 0, 0.80);
+  background: #04060a; will-change: transform, opacity;
+}
+.pro-loupe-img { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.pro-loupe-glass {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 248, 232, 0.22) 0%, transparent 42%, rgba(198, 220, 240, 0.10) 100%);
+}
+.pro-target-card {
+  position: absolute; z-index: 19; pointer-events: none;
+  padding: calc(var(--s) * 10px) calc(var(--s) * 15px);
+  background: rgba(8, 11, 17, 0.82);
+  border-left: calc(var(--s) * 2.5px) solid #e6c280;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 calc(var(--s) * 14px) calc(var(--s) * 38px) rgba(0, 0, 0, 0.72);
+}
+.pro-target-tag { font-family: "JetBrains Mono", monospace; font-size: calc(var(--s) * 9.5px); letter-spacing: 0.16em; color: #e6c280; text-transform: uppercase; }
+.pro-target-name { font-family: "DM Serif Display", Georgia, serif; font-size: calc(var(--s) * 21px); color: #f4f1ea; line-height: 1.1; margin-top: 2px; }
+.pro-target-sub { font-family: "Space Grotesk", sans-serif; font-size: calc(var(--s) * 11.5px); font-weight: 600; color: rgba(208, 220, 234, 0.74); margin-top: 3px; }
+.pro-scope {
+  position: absolute; left: calc(var(--s) * 36px); bottom: calc(var(--s) * 184px);
+  width: calc(var(--s) * 186px); height: calc(var(--s) * 58px); z-index: 18;
+  border-bottom: 1px solid rgba(230, 194, 128, 0.35);
+}
+
+/* Signal Timeline Pro — sleek documentary plates with subtle image fade */
+.pro-sig-list {
+  position: absolute; left: calc(var(--s) * 108px); right: calc(var(--s) * 34px);
+  top: 25%; bottom: 28%; z-index: 16;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.pro-sig-row {
+  position: relative; overflow: hidden;
+  padding: calc(var(--s) * 12px) calc(var(--s) * 16px);
+  background: linear-gradient(90deg, rgba(16, 21, 30, 0.88) 0%, rgba(12, 16, 24, 0.56) 100%);
+  border-left: calc(var(--s) * 2.5px) solid rgba(230, 194, 128, 0.32);
+  backdrop-filter: blur(8px); will-change: transform, opacity;
+}
+.pro-sig-row.is-active {
+  border-left-color: #e6c280;
+  background: linear-gradient(90deg, rgba(34, 29, 20, 0.88) 0%, rgba(16, 20, 28, 0.72) 100%);
+}
+.pro-sig-bgpic {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 38%;
+  object-fit: cover; opacity: 0.24;
+  mask-image: linear-gradient(90deg, transparent, #000 65%);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 65%);
+  filter: grayscale(1) sepia(0.25) contrast(1.1);
+}
+.pro-sig-yr { font-family: "JetBrains Mono", monospace; font-size: calc(var(--s) * 11px); font-weight: 700; letter-spacing: 0.16em; color: #e6c280; }
+.pro-sig-txt { position: relative; z-index: 2; font-family: "Space Grotesk", sans-serif; font-size: calc(var(--s) * 16px); font-weight: 600; color: #f4f1ea; margin-top: 2px; line-height: 1.25; }
+.pro-sig-foot {
+  position: absolute; left: calc(var(--s) * 38px); right: calc(var(--s) * 38px);
+  bottom: calc(var(--s) * 166px); z-index: 16;
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-family: "JetBrains Mono", monospace; font-size: calc(var(--s) * 10px);
+  letter-spacing: 0.16em; color: rgba(210, 222, 236, 0.56);
+}
+.pro-sig-timer { color: #e6c280; font-size: calc(var(--s) * 17px); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Orbital Compare Pro — sleek diamond split bar + atmospheric rim */
+.pro-cmp-frame {
+  position: absolute; left: 50%; top: 52%;
+  width: calc(var(--s) * 468px); height: calc(var(--s) * 468px);
+  transform: translate(-50%, -44%);
+  border-radius: calc(var(--s) * 10px); overflow: hidden;
+  background: #020305;
+  box-shadow: 0 calc(var(--s) * 30px) calc(var(--s) * 80px) rgba(0, 0, 0, 0.88),
+              0 0 0 1px rgba(230, 194, 128, 0.22);
+  z-index: 12;
+}
+.pro-cmp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.pro-cmp-top { position: absolute; inset: 0; background: #000; overflow: hidden; }
+.pro-cmp-bar {
+  position: absolute; top: 0; bottom: 0; width: 1.5px;
+  background: linear-gradient(180deg, transparent, #f4f1ea 12%, #e6c280 50%, #f4f1ea 88%, transparent);
+  transform: translateX(-50%); z-index: 8;
+}
+.pro-cmp-diamond {
+  position: absolute; top: 50%; left: 50%;
+  width: calc(var(--s) * 14px); height: calc(var(--s) * 14px);
+  background: #e6c280; border: 2px solid #07090e;
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow: 0 0 calc(var(--s) * 18px) rgba(230, 194, 128, 0.72);
+}
+.pro-cmp-tag {
+  position: absolute; bottom: calc(var(--s) * 14px);
+  padding: calc(var(--s) * 5px) calc(var(--s) * 10px);
+  background: rgba(6, 8, 13, 0.78); backdrop-filter: blur(8px);
+  border-bottom: 1.5px solid #e6c280;
+  color: #f4f1ea; font-family: "JetBrains Mono", monospace;
+  font-size: calc(var(--s) * 10px); font-weight: 700; letter-spacing: 0.12em;
+  text-transform: uppercase; z-index: 9;
+}
+.pro-scale-readout {
+  position: absolute; left: 50%; top: calc(52% + var(--s) * 276px);
+  transform: translateX(-50%); z-index: 16;
+  font-family: "JetBrains Mono", monospace; font-size: calc(var(--s) * 11px);
+  letter-spacing: 0.2em; color: rgba(230, 194, 128, 0.88); white-space: nowrap;
+}
+
+/* Cinema Caption style — zero border rectangle, smooth dark scrim + solar gold highlight! */
+#captionBox.cap-cinema {
+  bottom: calc(var(--s) * 78px);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: calc(var(--s) * 26px); font-weight: 700; line-height: 1.26;
+  color: #f4f1ea; letter-spacing: -0.01em;
+  text-shadow: 0 calc(var(--s) * 2px) calc(var(--s) * 14px) rgba(0, 0, 0, 0.96), 0 0 calc(var(--s) * 4px) rgba(0, 0, 0, 0.92);
+}
+#captionBox.cap-cinema .cap-word { margin: 0 calc(var(--s) * 3px); }
+#captionBox.cap-cinema .cap-word.is-active { color: #e6c280; }

@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  @font-face { font-family: "Anton"; src: url("../assets/fonts/Anton-Regular.ttf") format("truetype"); font-weight: 400 900; font-display: block; }
+  @font-face { font-family: "Space Grotesk"; src: url("../assets/fonts/SpaceGrotesk-Bold.ttf") format("truetype"); font-weight: 400 800; font-display: block; }
+  @font-face { font-family: "JetBrains Mono"; src: url("../assets/fonts/JetBrainsMono-Bold.ttf") format("truetype"); font-weight: 400 800; font-display: block; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #f2f5f8; font-family: "Space Grotesk", sans-serif; color: #141920; }
+  #stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #f2f5f8; }
+  .beat { position: absolute; inset: 0; overflow: hidden; display: none; }
+  .grid-bg {
+    position: absolute; inset: 0; background-color: #f3f6f8;
+    background-image:
+      linear-gradient(to right, rgba(0,82,204,0.065) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0,82,204,0.065) 1px, transparent 1px),
+      linear-gradient(to right, rgba(0,82,204,0.13) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0,82,204,0.13) 1px, transparent 1px);
+    background-size: 36px 36px, 36px 36px, 180px 180px, 180px 180px;
+  }
+  .blue-bg {
+    position: absolute; inset: 0; background-color: #0b2447;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.07) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.07) 1px, transparent 1px);
+    background-size: 45px 45px;
+  }
+  .anton { font-family: "Anton", sans-serif; text-transform: uppercase; letter-spacing: 0.015em; line-height: 0.94; }
+  .mono { font-family: "JetBrains Mono", monospace; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+  .spec-pill {
+    display: inline-block; padding: 9px 18px; background: #0052cc; color: #fff;
+    font-family: "JetBrains Mono", monospace; font-size: 26px; font-weight: 700; letter-spacing: 0.08em;
+    border-radius: 6px;
+  }
+  .spec-pill.red { background: #ff4d2e; }
+  .spec-pill.teal { background: #00897b; }
+  .spec-pill.dark { background: #141920; }
+  .full-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  canvas.layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #flash { position: absolute; inset: 0; background: #e8f1ff; opacity: 0; pointer-events: none; z-index: 80; }
+  #cap {
+    position: absolute; left: 40px; right: 40px; bottom: 132px; z-index: 70;
+    text-align: center; pointer-events: none;
+  }
+  .cap-box {
+    display: inline-block; padding: 11px 24px; background: rgba(20,25,32,0.92); color: #f6f9fc;
+    font-family: "Space Grotesk", sans-serif; font-weight: 800; font-size: 37px; line-height: 1.18;
+    border-radius: 10px; border-left: 7px solid #ff4d2e; max-width: 96%;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.22);
+  }
+  .cap-w { display: inline-block; margin: 0 5px; }
+  .cap-w.on { color: #5ce1d6; }
+  #prog { position: absolute; top: 0; left: 0; right: 0; height: 9px; background: rgba(20,25,32,0.12); z-index: 90; }
+  #progIn { height: 100%; width: 0%; background: linear-gradient(90deg, #0052cc, #00938c, #ff4d2e); }
+  #credit { position: absolute; left: 26px; bottom: 26px; z-index: 75; font-family: "JetBrains Mono", monospace; font-size: 16px; color: rgba(20,25,32,0.52); }
+  #credit.light { color: rgba(255,255,255,0.72); text-shadow: 0 1px 4px #000; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="beats"></div>
+  <div id="flash"></div>
+  <div id="cap"></div>
+  <div id="prog"><div id="progIn"></div></div>
+  <div id="credit"></div>
+</div>
+<script>
+const W = 1080, H = 1920;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const eOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+const eOutBack = (t) => { const c1 = 1.75, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const eInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+let CFG = null, WINS = [], CAP_CHUNKS = [], IMGS = {};
+
+function preloadImgs(obj) {
+  return Promise.all(Object.entries(obj || {}).map(([k, src]) => new Promise((res) => {
+    if (!src) return res();
+    const im = new Image(); im.onload = () => res(); im.onerror = () => res(); im.src = src; IMGS[k] = im;
+  })));
+}
+
+function mkCv(cls) { return `<canvas class="layer ${cls}" width="${W}" height="${H}"></canvas>`; }
+
+window.__init = async function (cfg) {
+  CFG = cfg;
+  await preloadImgs(cfg.images);
+  const root = document.getElementById("beats"); root.innerHTML = "";
+  WINS = []; let cur = 0;
+  cfg.beats.forEach((b, i) => {
+    const d = Math.max(1.2, Number(b.duration) || 2.5);
+    WINS.push({ start: cur, end: cur + d, dur: d, id: b.id, dark: Boolean(b.dark), credit: b.credit || "", split: b.split || 0 });
+    cur += d;
+    const div = document.createElement("div"); div.className = "beat"; div.id = `s-${i}`;
+    div.innerHTML = buildBeat(b, cfg.images);
+    root.appendChild(div);
+  });
+
+  // Strict per-beat caption chunking
+  CAP_CHUNKS = [];
+  const ws = cfg.words || [];
+  WINS.forEach((win, bi) => {
+    const bws = ws.filter((w) => w.beatIdx === bi);
+    for (let i = 0; i < bws.length; i += 4) {
+      const ch = bws.slice(i, i + 4);
+      CAP_CHUNKS.push({ start: Math.max(win.start, ch[0].start), end: Math.min(win.end - 0.02, ch[ch.length - 1].end + 0.14), words: ch });
+    }
+  });
+  return { totalDur: cur, beats: WINS.length };
+};
+
+function buildBeat(b, imgs) {
+  switch (b.id) {
+    case "s1_year":
+      return `<img class="full-img s1-img" src="${imgs.shinkansen0}" style="object-position:50% 52%;filter:contrast(1.06) saturate(1.08)" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,36,71,0.52) 0%,rgba(11,36,71,0.08) 48%,rgba(11,36,71,0.68) 100%)"></div>
+        <div style="position:absolute;left:54px;top:92px"><span class="spec-pill">FIG 01 · JAPAN RAILWAYS</span></div>
+        <div class="s1-yr anton" style="position:absolute;left:54px;top:172px;font-size:184px;color:#fff;text-shadow:0 8px 0 #ff4d2e">1989</div>
+        <div class="mono" style="position:absolute;left:58px;top:372px;font-size:28px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,0.6)">ORIGINAL 0-SERIES · BLUNT NOSE</div>`;
+
+    case "s2_speed":
+      return `<div class="grid-bg"></div>
+        <div style="position:absolute;left:54px;top:96px"><span class="spec-pill dark">TOP SPEED · 1989</span></div>
+        <div style="position:absolute;left:50px;right:50px;top:178px">
+          <div class="anton s2-num" style="font-size:196px;color:#0052cc;line-height:0.9">0 KM/H</div>
+          <div class="mono" style="font-size:28px;color:#ff4d2e;margin-top:12px">≈ 83 METERS EVERY SECOND</div>
+        </div>
+        ${mkCv("s2-cv")}`;
+
+    case "s3_problem":
+      return `<div class="grid-bg"></div>
+        <div style="position:absolute;left:0;right:0;top:126px;text-align:center">
+          <span class="spec-pill red" style="font-size:32px;padding:12px 28px">FIG 02 · THE FLAW</span>
+          <div class="anton" style="font-size:146px;color:#141920;margin-top:26px">ONE <span style="color:#ff4d2e">PROBLEM.</span></div>
+        </div>
+        ${mkCv("s3-cv")}`;
+
+    case "s4_piston":
+      return `<div class="blue-bg"></div>
+        <div style="position:absolute;left:54px;top:100px"><span class="spec-pill red">TUNNEL PISTON EFFECT</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:172px;font-size:112px;color:#fff">AIR HAS<br/><span style="color:#ff4d2e">NOWHERE TO GO.</span></div>
+        ${mkCv("s4-cv")}`;
+
+    case "s5_bang":
+      return `<div class="grid-bg"></div>
+        <div style="position:absolute;left:0;right:0;top:104px;text-align:center">
+          <span class="spec-pill red">MICRO-PRESSURE WAVE</span>
+          <div class="anton s5-h" style="font-size:164px;color:#ff4d2e;margin-top:18px">BOOM!</div>
+          <div class="mono" style="font-size:28px;color:#141920;margin-top:6px">HEARD 400 METERS AWAY</div>
+        </div>
+        ${mkCv("s5-cv")}`;
+
+    case "s6_engineer":
+      return `<div class="blue-bg"></div>
+        <div style="position:absolute;left:54px;top:100px"><span class="spec-pill teal">JR-WEST · 1990s</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:172px;font-size:108px;color:#fff">EIJI<br/><span style="color:#5ce1d6">NAKATSU</span></div>
+        <div class="mono" style="position:absolute;left:58px;top:396px;font-size:26px;color:rgba(255,255,255,0.78)">CHIEF ENGINEER · SHINKANSEN 500</div>
+        ${mkCv("s6-cv")}`;
+
+    case "s7_bird":
+      return `<img class="full-img s7-img" src="${imgs.kingfisher}" style="object-position:18% 40%;filter:contrast(1.06) saturate(1.1)" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,36,71,0.42) 0%,rgba(11,36,71,0.0) 45%,rgba(11,36,71,0.72) 100%)"></div>
+        <div style="position:absolute;left:54px;top:96px"><span class="spec-pill teal">ALCEDO ATTHIS</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:168px;font-size:112px;color:#fff;text-shadow:0 6px 0 #00897b">KINGFISHER.</div>
+        ${mkCv("s7-cv")}`;
+
+    case "s8_dive":
+      return `<div class="grid-bg"></div>
+        <div style="position:absolute;left:54px;top:96px"><span class="spec-pill teal">AIR → WATER TRANSITION</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:168px;font-size:108px;color:#141920">ZERO<br/><span style="color:#00897b">SPLASH.</span></div>
+        ${mkCv("s8-cv")}`;
+
+    case "s9_beak":
+      return `<div class="blue-bg"></div>
+        <div style="position:absolute;left:54px;top:96px"><span class="spec-pill">CFD FLOW COMPARISON</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:166px;font-size:96px;color:#fff">SLICE <span style="color:#5ce1d6">VS</span> SLAM</div>
+        ${mkCv("s9-cv")}`;
+
+    case "s10_morph":
+      return `<div class="grid-bg"></div>
+        <div style="position:absolute;left:54px;top:96px"><span class="spec-pill">FIG 05 · BIOMIMICRY</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:168px;font-size:106px;color:#141920">BEAK <span style="color:#0052cc">→ NOSE</span></div>
+        ${mkCv("s10-cv")}`;
+
+    case "s11_length":
+      return `<img class="full-img s11-img" src="${imgs.shinkansen500}" style="object-position:68% 58%;filter:contrast(1.06)" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,36,71,0.58) 0%,rgba(11,36,71,0.08) 46%,rgba(11,36,71,0.72) 100%)"></div>
+        <div style="position:absolute;left:54px;top:96px"><span class="spec-pill">500 SERIES · DEBUT 1997</span></div>
+        <div class="anton s11-num" style="position:absolute;left:54px;top:168px;font-size:164px;color:#fff;text-shadow:0 8px 0 #0052cc">15.0 M</div>
+        <div class="mono" style="position:absolute;left:54px;top:346px;font-size:24px;color:#5ce1d6;background:rgba(11,36,71,0.78);padding:6px 14px;border-radius:6px">NOSE CONE LENGTH</div>
+        ${mkCv("s11-cv")}`;
+
+    case "s12_stats":
+      return `<div class="grid-bg"></div>
+        <div style="position:absolute;left:54px;top:96px"><span class="spec-pill dark">MEASURED GAINS</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:168px;font-size:104px;color:#141920">THE <span style="color:#0052cc">RESULT.</span></div>
+        ${mkCv("s12-cv")}`;
+
+    case "s13_finale":
+      return `<div class="s13-p1" style="position:absolute;inset:0"><div class="grid-bg"></div>
+          <div style="position:absolute;left:54px;top:96px"><span class="spec-pill teal">TUNNEL BOOM · SOLVED</span></div>
+          <div class="anton" style="position:absolute;left:54px;top:168px;font-size:108px;color:#141920">SILENT<br/><span style="color:#0052cc">AT 300 KM/H.</span></div>
+          ${mkCv("s13-cv")}
+        </div>
+        <div class="s13-p2" style="position:absolute;inset:0;opacity:0;background:#0b2447;overflow:hidden">
+          <img class="full-img s13-fuji" src="${imgs.fujiTrain}" style="object-position:50% 48%;filter:contrast(1.08) saturate(1.1)" />
+          <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,36,71,0.52) 0%,rgba(11,36,71,0.12) 48%,rgba(11,36,71,0.82) 100%)"></div>
+          <div class="s13-title anton" style="position:absolute;left:44px;right:44px;top:240px;text-align:center;font-size:128px;color:#fff;text-shadow:0 8px 0 #0052cc">NATURE<br/><span style="color:#5ce1d6">SOLVED IT</span><br/>FIRST.</div>
+        </div>`;
+  }
+  return "";
+}
+
+function drawVectorKingfisher(ctx, cx, cy, sz, rot = 0) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+  const s = sz / 360; ctx.scale(s, s);
+  ctx.strokeStyle = "#141920"; ctx.lineWidth = 6; ctx.lineJoin = "round"; ctx.lineCap = "round";
+  // Sleek tapered tail feathers
+  ctx.fillStyle = "#0b4fa8";
+  ctx.beginPath(); ctx.moveTo(-90, -76); ctx.lineTo(-152, -138); ctx.lineTo(-124, -148); ctx.lineTo(-68, -96); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Burnt-orange aerodynamic chest & belly
+  ctx.fillStyle = "#e85d22";
+  ctx.beginPath(); ctx.moveTo(-104, -76); ctx.quadraticCurveTo(-56, 36, 48, 62); ctx.lineTo(74, 28); ctx.quadraticCurveTo(-4, -22, -62, -92); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#f27c38";
+  ctx.beginPath(); ctx.moveTo(-72, -46); ctx.quadraticCurveTo(-30, 24, 42, 48); ctx.lineTo(50, 34); ctx.quadraticCurveTo(-18, 6, -62, -52); ctx.closePath(); ctx.fill();
+  // White throat & cheek patch
+  ctx.fillStyle = "#f8fafc";
+  ctx.beginPath(); ctx.moveTo(22, 18); ctx.quadraticCurveTo(46, 32, 66, 22); ctx.lineTo(54, 4); ctx.closePath(); ctx.fill();
+  // Royal cobalt-blue head & tucked wing shell
+  ctx.fillStyle = "#0066cc";
+  ctx.beginPath(); ctx.moveTo(-98, -88); ctx.quadraticCurveTo(-24, -112, 34, -44); ctx.quadraticCurveTo(84, -4, 96, 30);
+  ctx.lineTo(64, 40); ctx.quadraticCurveTo(22, 16, -24, -10); ctx.quadraticCurveTo(-78, -38, -98, -88); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Lighter cyan-blue wing highlight streak
+  ctx.fillStyle = "#29a3e6";
+  ctx.beginPath(); ctx.moveTo(-78, -74); ctx.quadraticCurveTo(-20, -82, 22, -32); ctx.quadraticCurveTo(-22, -32, -78, -74); ctx.closePath(); ctx.fill();
+  // Tucked primary wing feather tip
+  ctx.fillStyle = "#1a2b42";
+  ctx.beginPath(); ctx.moveTo(-54, -44); ctx.lineTo(-108, -92); ctx.lineTo(-92, -62); ctx.lineTo(-34, -16); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Long sharp spear beak (signature kingfisher taper!)
+  ctx.fillStyle = "#1e2630";
+  ctx.beginPath(); ctx.moveTo(74, 34); ctx.lineTo(176, 134); ctx.lineTo(94, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.42)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(86, 30); ctx.lineTo(160, 114); ctx.stroke();
+  // Crisp eye + glint + ear orange accent
+  ctx.fillStyle = "#e85d22"; ctx.beginPath(); ctx.ellipse(46, -2, 14, 7, 0.72, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#141920"; ctx.beginPath(); ctx.arc(62, 12, 8.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(65, 9, 2.8, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawVectorShinkansen500(ctx, x, y, dw) {
+  const dh = dw * (244 / 1268);
+  ctx.save(); ctx.translate(x, y);
+  const s = dw / 1268; ctx.scale(s, s);
+  ctx.shadowColor = "rgba(0,0,0,0.16)"; ctx.shadowBlur = 16; ctx.shadowOffsetY = 12;
+  // Undercarriage & bogie wheels
+  ctx.fillStyle = "#334155"; ctx.strokeStyle = "#141920"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(170, 212, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(290, 212, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(880, 212, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(1005, 212, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Iconic 500-series long gently sloping duckbill body
+  const bg = ctx.createLinearGradient(0, 40, 0, 200);
+  bg.addColorStop(0, "#ffffff"); bg.addColorStop(0.65, "#edf2f7"); bg.addColorStop(1, "#cbd5e1");
+  ctx.fillStyle = bg; ctx.lineWidth = 6; ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(42, 186); ctx.lineTo(42, 62); ctx.quadraticCurveTo(46, 36, 92, 36);
+  ctx.lineTo(660, 36); ctx.bezierCurveTo(855, 36, 1020, 88, 1246, 162);
+  ctx.quadraticCurveTo(1262, 170, 1240, 188);
+  ctx.lineTo(1160, 198); ctx.lineTo(42, 198); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.shadowColor = "transparent";
+  // Roof silver band
+  ctx.fillStyle = "#4b7bec"; ctx.beginPath(); ctx.moveTo(45, 58); ctx.lineTo(680, 58); ctx.quadraticCurveTo(820, 58, 910, 74); ctx.lineTo(910, 48); ctx.lineTo(660, 38); ctx.lineTo(90, 38); ctx.quadraticCurveTo(50, 38, 45, 58); ctx.closePath(); ctx.fill();
+  // Lower grey aerodynamic skirt
+  ctx.fillStyle = "#94a3b8"; ctx.fillRect(46, 166, 1110, 28);
+  ctx.fillStyle = "#64748b"; ctx.fillRect(46, 188, 1080, 8);
+  // Signature royal cobalt-blue horizontal stripe sweeping straight to beak tip
+  ctx.fillStyle = "#0052cc";
+  ctx.beginPath(); ctx.moveTo(42, 124); ctx.lineTo(860, 124); ctx.quadraticCurveTo(1060, 130, 1244, 172);
+  ctx.lineTo(1224, 182); ctx.quadraticCurveTo(1060, 152, 860, 148); ctx.lineTo(42, 148); ctx.closePath(); ctx.fill();
+  // Window band & crisp rounded windows
+  ctx.fillStyle = "#1e293b"; ctx.fillRect(120, 82, 560, 34);
+  ctx.fillStyle = "#64748b";
+  for (let wx = 136; wx < 650; wx += 48) { ctx.beginPath(); ctx.roundRect(wx, 88, 34, 22, 4); ctx.fill(); }
+  // Rear passenger door + coupler
+  ctx.strokeStyle = "#141920"; ctx.lineWidth = 4; ctx.strokeRect(64, 70, 42, 112);
+  ctx.fillStyle = "#334155"; ctx.fillRect(24, 78, 18, 100);
+  // Sleek jet-fighter cockpit canopy set far back
+  ctx.fillStyle = "#0f172a"; ctx.strokeStyle = "#141920"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(760, 62); ctx.quadraticCurveTo(910, 60, 1018, 116); ctx.lineTo(880, 106); ctx.quadraticCurveTo(800, 82, 760, 62); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "rgba(92,225,214,0.55)"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(810, 68); ctx.quadraticCurveTo(915, 72, 985, 108); ctx.stroke();
+  ctx.restore();
+  return dh;
+}
+
+function drawBluntTrain(ctx, x, y, len, h, bodyColor = "#ffffff", stripeColor = "#0052cc") {
+  ctx.fillStyle = bodyColor; ctx.strokeStyle = "#141920"; ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(x, y, len, h, [14, 48, 20, 10]);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = stripeColor; ctx.fillRect(x + 8, y + h * 0.56, len - 22, h * 0.16);
+  // Windows
+  ctx.fillStyle = "#1e293b";
+  for (let wx = x + 28; wx < x + len - 76; wx += 48) ctx.fillRect(wx, y + h * 0.24, 30, h * 0.24);
+  // Flat rounded front cockpit
+  ctx.fillRect(x + len - 58, y + h * 0.18, 34, h * 0.28);
+}
+
+window.__seek = function (t) {
+  const tot = WINS.length ? WINS[WINS.length - 1].end : 1;
+  document.getElementById("progIn").style.width = `${clamp(t / tot) * 100}%`;
+  let flashOp = 0;
+
+  WINS.forEach((w, i) => {
+    const el = document.getElementById(`s-${i}`);
+    if (t < w.start || t >= w.end + (i === WINS.length - 1 ? 0.1 : 0)) { el.style.display = "none"; return; }
+    el.style.display = "block";
+    const lt = t - w.start, p = clamp(lt / w.dur);
+    if (i > 0 && lt < 0.09) flashOp = Math.max(flashOp, (1 - lt / 0.09) * 0.45);
+    const cred = document.getElementById("credit");
+    cred.textContent = w.credit; cred.className = w.dark ? "light" : "";
+
+    if (w.id === "s1_year") {
+      el.querySelector(".s1-img").style.transform = `scale(${lerp(1.0, 1.14, eOutCubic(p))})`;
+      const yr = el.querySelector(".s1-yr");
+      yr.style.transformOrigin = "left center";
+      yr.style.transform = `scale(${lerp(1.35, 1.0, eOutBack(clamp(lt / 0.35)))})`;
+    }
+    if (w.id === "s2_speed") {
+      const spd = Math.round(eOutCubic(clamp(p / 0.72)) * 300);
+      el.querySelector(".s2-num").textContent = `${spd} KM/H`;
+      const ctx = el.querySelector(".s2-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Speed lines streaming left
+      ctx.strokeStyle = "rgba(0,82,204,0.22)"; ctx.lineWidth = 4;
+      for (let k = 0; k < 18; k++) {
+        const sy = 560 + ((k * 43) % 720);
+        const sx = W - (((lt * (900 + (k % 5) * 260)) + k * 210) % (W + 400));
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 160 + (k % 4) * 70, sy); ctx.stroke();
+      }
+      // Track + whipping sleepers
+      const railY = 1220;
+      ctx.fillStyle = "#141920"; ctx.fillRect(0, railY, W, 14);
+      ctx.fillStyle = "#64748b";
+      const sOff = (lt * 1650) % 90;
+      for (let rx = -sOff; rx < W + 90; rx += 90) ctx.fillRect(rx, railY + 14, 42, 16);
+      // Speedometer gauge bar
+      ctx.fillStyle = "rgba(20,25,32,0.1)"; ctx.fillRect(54, 480, 972, 24);
+      ctx.fillStyle = "#0052cc"; ctx.fillRect(54, 480, 972 * (spd / 300), 24);
+      // Sleek Shinkansen sprite OR crisp pure-vector 500-Series profile!
+      const tx = lerp(-180, 72, eOutCubic(clamp(p / 0.55))) + Math.sin(lt * 18) * 3;
+      if (IMGS.train && IMGS.train.complete) {
+        const dw = 980, dh = dw * (IMGS.train.naturalHeight / IMGS.train.naturalWidth);
+        ctx.save(); ctx.shadowColor = "rgba(0,0,0,0.18)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 14;
+        ctx.drawImage(IMGS.train, tx, railY - dh + 6, dw, dh);
+        ctx.restore();
+      } else {
+        const dh = 980 * (244 / 1268);
+        drawVectorShinkansen500(ctx, tx, railY - dh + 10, 980);
+      }
+    }
+    if (w.id === "s3_problem") {
+      const ctx = el.querySelector(".s3-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Tunnel cutaway cross-section
+      ctx.fillStyle = "#cbd5e1"; ctx.fillRect(420, 760, 660, 140); ctx.fillRect(420, 1260, 660, 160);
+      ctx.fillStyle = "#1e293b"; ctx.fillRect(420, 900, 660, 360);
+      ctx.strokeStyle = "#141920"; ctx.lineWidth = 8; ctx.strokeRect(420, 900, 660, 360);
+      ctx.fillStyle = "#64748b"; ctx.fillRect(0, 1252, W, 14);
+      // Blunt train approaching tight tunnel opening
+      const tx = lerp(-240, 290, eInOut(p));
+      drawBluntTrain(ctx, tx, 1020, 420, 224);
+      // Dimension arrow showing tight clearance gap (draw labels cleanly above bore)
+      ctx.fillStyle = "#ff4d2e"; ctx.font = "bold 28px 'JetBrains Mono', monospace";
+      ctx.fillText("TIGHT BORE", 455, 868);
+      ctx.fillStyle = "#141920"; ctx.fillText("BLUNT NOSE", Math.max(36, tx + 16), 988);
+    }
+    if (w.id === "s4_piston") {
+      const ctx = el.querySelector(".s4-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Full-width dark tunnel bore cutaway
+      ctx.fillStyle = "#1e3a5f"; ctx.fillRect(0, 760, W, 540);
+      ctx.strokeStyle = "#5ce1d6"; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(0, 760); ctx.lineTo(W, 760); ctx.moveTo(0, 1300); ctx.lineTo(W, 1300); ctx.stroke();
+      ctx.fillStyle = "#94a3b8"; ctx.fillRect(0, 1290, W, 12);
+      // Blunt train pushing like a syringe plunger!
+      const tx = lerp(-60, 330, eInOut(p));
+      drawBluntTrain(ctx, tx, 955, 420, 325, "#f8fafc", "#0052cc");
+      // Compressed air wave arcs stacking tightly ahead of nose -> turns vermilion!
+      const noseX = tx + 420;
+      for (let k = 0; k < 9; k++) {
+        const ax = noseX + 26 + k * lerp(48, 22, p);
+        if (ax > W - 20) continue;
+        const heat = clamp(p * 1.15 - k * 0.08);
+        ctx.strokeStyle = heat > 0.45 ? `rgba(255,77,46,${lerp(0.4, 0.98, heat)})` : `rgba(92,225,214,0.8)`;
+        ctx.lineWidth = lerp(8, 16, heat);
+        ctx.beginPath(); ctx.arc(ax - 80, 1110, 155, -0.58, 0.58); ctx.stroke();
+      }
+      ctx.fillStyle = "#ff4d2e"; ctx.font = "bold 36px 'JetBrains Mono', monospace";
+      ctx.fillText(`ΔP: +${Math.round(lerp(1, 100, p))}%`, 54, 1390);
+    }
+    if (w.id === "s5_bang") {
+      const ctx = el.querySelector(".s5-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Tunnel exit on left
+      ctx.fillStyle = "#334155"; ctx.strokeStyle = "#141920"; ctx.lineWidth = 7;
+      ctx.fillRect(0, 740, 260, 560); ctx.strokeRect(0, 740, 260, 560);
+      ctx.fillStyle = "#0f172a"; ctx.beginPath(); ctx.arc(260, 1020, 175, Math.PI * 0.5, Math.PI * 1.5); ctx.fill();
+      drawBluntTrain(ctx, lerp(-280, 10, eOutCubic(clamp(p / 0.5))), 885, 290, 220);
+      // Expanding sonic boom rings blasting right!
+      for (let k = 0; k < 5; k++) {
+        const rp = ((lt * 1.45 - k * 0.22) % 1 + 1) % 1;
+        const r = lerp(40, 760, rp);
+        ctx.strokeStyle = `rgba(255,77,46,${(1 - rp) * 0.92})`;
+        ctx.lineWidth = lerp(24, 6, rp);
+        ctx.beginPath(); ctx.arc(260, 1020, r, -0.75, 0.75); ctx.stroke();
+      }
+      // Small Japanese apartment building trembling from the shockwave!
+      const shake = p > 0.22 ? Math.sin(lt * 55) * 10 : 0;
+      ctx.save(); ctx.translate(770 + shake, 860);
+      ctx.fillStyle = "#e2e8f0"; ctx.strokeStyle = "#141920"; ctx.lineWidth = 6;
+      ctx.fillRect(0, 0, 210, 440); ctx.strokeRect(0, 0, 210, 440);
+      ctx.fillStyle = "#334155";
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) ctx.fillRect(28 + c * 56, 36 + r * 92, 34, 48);
+      ctx.restore();
+      ctx.fillStyle = "#141920"; ctx.fillRect(0, 1300, W, 12);
+    }
+    if (w.id === "s6_engineer") {
+      const ctx = el.querySelector(".s6-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // 3 crisp nose blueprint comparison cards
+      const cards = [
+        { y: 580, lbl: "01 · FLAT BOX", status: "✗ BOOM", col: "#ff4d2e", shape: "box" },
+        { y: 860, lbl: "02 · ROUND BULLET", status: "✗ STILL LOUD", col: "#f59e0b", shape: "round" },
+        { y: 1140, lbl: "03 · WHAT IN NATURE?", status: "? ?", col: "#5ce1d6", shape: "q" },
+      ];
+      cards.forEach((c, idx) => {
+        const cp = eOutBack(clamp((lt - 0.14 - idx * 0.34) / 0.36));
+        if (cp <= 0.02) return;
+        ctx.save(); ctx.translate(540, c.y + 110); ctx.scale(cp, cp); ctx.translate(-540, -(c.y + 110));
+        ctx.fillStyle = idx === 2 ? "rgba(0,137,123,0.28)" : "rgba(255,255,255,0.08)";
+        ctx.strokeStyle = c.col; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.roundRect(54, c.y, 972, 220, 18); ctx.fill(); ctx.stroke();
+        // Mini profile wireframe
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 7;
+        if (c.shape === "box") { ctx.strokeRect(110, c.y + 66, 260, 96); }
+        else if (c.shape === "round") { ctx.beginPath(); ctx.roundRect(110, c.y + 66, 260, 96, [8, 52, 52, 8]); ctx.stroke(); }
+        else { ctx.beginPath(); ctx.moveTo(110, c.y + 72); ctx.quadraticCurveTo(270, c.y + 84, 385, c.y + 122); ctx.lineTo(110, c.y + 158); ctx.closePath(); ctx.stroke(); }
+        ctx.fillStyle = "#fff"; ctx.font = "bold 36px 'Space Grotesk', sans-serif"; ctx.fillText(c.lbl, 430, c.y + 98);
+        ctx.fillStyle = c.col; ctx.font = "bold 46px 'Anton', sans-serif"; ctx.fillText(c.status, 430, c.y + 162);
+        ctx.restore();
+      });
+    }
+    if (w.id === "s7_bird") {
+      el.querySelector(".s7-img").style.transform = `scale(${lerp(1.0, 1.16, eOutCubic(p))})`;
+      const ctx = el.querySelector(".s7-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Crisp viewfinder reticle focusing on the sleek beak tip!
+      const bp = eOutBack(clamp((lt - 0.15) / 0.35));
+      const bx = 309, by = 730, s = 128 * bp;
+      ctx.strokeStyle = "#5ce1d6"; ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(bx - s, by - s + 34); ctx.lineTo(bx - s, by - s); ctx.lineTo(bx - s + 34, by - s);
+      ctx.moveTo(bx + s - 34, by - s); ctx.lineTo(bx + s, by - s); ctx.lineTo(bx + s, by - s + 34);
+      ctx.moveTo(bx - s, by + s - 34); ctx.lineTo(bx - s, by + s); ctx.lineTo(bx - s + 34, by + s);
+      ctx.moveTo(bx + s - 34, by + s); ctx.lineTo(bx + s, by + s); ctx.lineTo(bx + s, by + s - 34);
+      ctx.stroke();
+      ctx.fillStyle = "#00897b"; ctx.fillRect(bx - 110, by + s + 18, 220, 48);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 24px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+      ctx.fillText("SLIM BEAK", bx, by + s + 50); ctx.textAlign = "left";
+    }
+    if (w.id === "s8_dive") {
+      const ctx = el.querySelector(".s8-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      const waterY = 1160;
+      // Plunge trajectory dashed line
+      ctx.strokeStyle = "rgba(0,137,123,0.45)"; ctx.lineWidth = 5; ctx.setLineDash([14, 10]);
+      ctx.beginPath(); ctx.moveTo(140, 480); ctx.lineTo(740, 1280); ctx.stroke(); ctx.setLineDash([]);
+      // Animated Kingfisher sprite OR crisp pure-vector kingfisher dive!
+      const dp = eInOut(clamp(p / 0.85));
+      const kx = lerp(240, 640, dp), ky = lerp(590, 1185, dp);
+      if (IMGS.kingfisherDive && IMGS.kingfisherDive.complete) {
+        const sz = 430;
+        ctx.save(); ctx.translate(kx, ky);
+        ctx.shadowColor = "rgba(0,0,0,0.16)"; ctx.shadowBlur = 16; ctx.shadowOffsetY = 10;
+        ctx.drawImage(IMGS.kingfisherDive, -sz * 0.5, -sz * 0.5, sz, sz);
+        ctx.restore();
+      } else {
+        ctx.save(); ctx.shadowColor = "rgba(0,0,0,0.14)"; ctx.shadowBlur = 12; ctx.shadowOffsetY = 8;
+        drawVectorKingfisher(ctx, kx, ky, 440, 0.0);
+        ctx.restore();
+      }
+      // Translucent cobalt water surface drawn IN FRONT so bird literally pierces the waterline!
+      const wg = ctx.createLinearGradient(0, waterY, 0, H);
+      wg.addColorStop(0, "rgba(0,104,185,0.68)"); wg.addColorStop(1, "rgba(7,35,74,0.94)");
+      ctx.fillStyle = wg; ctx.fillRect(0, waterY, W, H - waterY);
+      ctx.strokeStyle = "#5ce1d6"; ctx.lineWidth = 8;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 24) {
+        const y = waterY + Math.sin(x * 0.02 + lt * 7) * 6;
+        x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      // Tiny calm concentric ripple rings right at entry point (almost NO splash!)
+      if (p > 0.56) {
+        const rp = clamp((p - 0.56) / 0.44);
+        [0, 0.25].forEach((off) => {
+          const rpp = clamp((rp - off) / 0.7);
+          if (rpp <= 0) return;
+          ctx.strokeStyle = `rgba(255,255,255,${(1 - rpp) * 0.9})`; ctx.lineWidth = 6;
+          ctx.beginPath(); ctx.ellipse(690, waterY + 6, lerp(18, 190, rpp), lerp(6, 26, rpp), 0, 0, Math.PI * 2); ctx.stroke();
+        });
+      }
+    }
+    if (w.id === "s9_beak") {
+      const ctx = el.querySelector(".s9-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Divider
+      ctx.strokeStyle = "rgba(255,255,255,0.22)"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(54, 960); ctx.lineTo(1026, 960); ctx.stroke();
+
+      // TOP: Blunt shape -> turbulent chaotic red vortex wake
+      ctx.fillStyle = "#ff4d2e"; ctx.font = "bold 30px 'JetBrains Mono', monospace"; ctx.fillText("BLUNT NOSE · TURBULENT DRAG", 54, 460);
+      ctx.fillStyle = "#e2e8f0"; ctx.fillRect(600, 560, 260, 170);
+      for (let i = 0; i < 6; i++) {
+        const ly = 540 + i * 42;
+        ctx.strokeStyle = "#ff4d2e"; ctx.lineWidth = 6;
+        ctx.beginPath();
+        for (let x = 54; x < 590; x += 22) {
+          const turb = x > 420 ? Math.sin(x * 0.14 - lt * 14 + i * 1.4) * (x - 420) * 0.25 : 0;
+          const yy = ly + turb;
+          x === 54 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy);
+        }
+        ctx.stroke();
+      }
+      // BOTTOM: Tapered beak/Shinkansen nose -> smooth laminar teal streamlines!
+      ctx.fillStyle = "#5ce1d6"; ctx.font = "bold 30px 'JetBrains Mono', monospace"; ctx.fillText("BEAK PROFILE · LAMINAR FLOW", 54, 1050);
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath(); ctx.moveTo(460, 1235); ctx.quadraticCurveTo(640, 1145, 920, 1150); ctx.lineTo(920, 1320); ctx.quadraticCurveTo(640, 1325, 460, 1235); ctx.closePath(); ctx.fill();
+      for (let i = 0; i < 7; i++) {
+        const off = i - 3;
+        ctx.strokeStyle = "#5ce1d6"; ctx.lineWidth = 5;
+        ctx.beginPath();
+        for (let x = 54; x < 980; x += 24) {
+          const deflect = x > 420 ? Math.sign(off || 1) * (1 - Math.abs(off) * 0.12) * Math.min(82, (x - 420) * 0.32) : 0;
+          const wave = Math.sin((x * 0.03) - lt * 11 + i) * 4;
+          const yy = 1235 + off * 28 + deflect + wave;
+          x === 54 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy);
+        }
+        ctx.stroke();
+      }
+    }
+    if (w.id === "s10_morph") {
+      const ctx = el.querySelector(".s10-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      const mp = eInOut(clamp(p / 0.85));
+      // Kingfisher glides smoothly down to align beak right onto the Shinkansen nose!
+      if (IMGS.kingfisherDive && IMGS.kingfisherDive.complete) {
+        ctx.save();
+        ctx.translate(lerp(420, 680, mp), lerp(570, 960, mp));
+        ctx.rotate(lerp(0.0, -0.78, mp)); // rotate to horizontal matching train nose!
+        const sz = lerp(420, 340, mp);
+        ctx.globalAlpha = lerp(1.0, 0.92, mp);
+        ctx.drawImage(IMGS.kingfisherDive, -sz * 0.5, -sz * 0.5, sz, sz);
+        ctx.restore();
+      } else {
+        drawVectorKingfisher(ctx, lerp(420, 700, mp), lerp(570, 955, mp), lerp(430, 355, mp), lerp(0.0, -0.78, mp));
+      }
+      // Transfer dashed cobalt geometry lines straight from beak base/tip to nose base/tip
+      ctx.strokeStyle = "#0052cc"; ctx.lineWidth = 4; ctx.setLineDash([12, 10]);
+      ctx.beginPath(); ctx.moveTo(735, 962); ctx.lineTo(735, 1188); ctx.moveTo(855, 955); ctx.lineTo(1018, 1245); ctx.stroke(); ctx.setLineDash([]);
+      // Shinkansen 500 nose side profile anchored below
+      if (IMGS.train && IMGS.train.complete) {
+        const dw = 980, dh = dw * (IMGS.train.naturalHeight / IMGS.train.naturalWidth);
+        ctx.save(); ctx.shadowColor = "rgba(0,0,0,0.18)"; ctx.shadowBlur = 16; ctx.shadowOffsetY = 12;
+        ctx.drawImage(IMGS.train, 50, 1180, dw, dh);
+        ctx.restore();
+      } else {
+        drawVectorShinkansen500(ctx, 50, 1180, 980);
+      }
+      ctx.fillStyle = "#0052cc"; ctx.font = "bold 28px 'JetBrains Mono', monospace";
+      ctx.fillText("SAME AERODYNAMIC TAPER", 54, 1465);
+    }
+    if (w.id === "s11_length") {
+      el.querySelector(".s11-img").style.transform = `scale(${lerp(1.0, 1.12, eOutCubic(p))})`;
+      const meters = (eOutCubic(clamp(p / 0.72)) * 15).toFixed(1);
+      el.querySelector(".s11-num").textContent = `${meters} M`;
+      const ctx = el.querySelector(".s11-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Animated drafting caliper ruler measuring nose cone
+      const rp = eOutCubic(clamp(p / 0.72));
+      const x1 = 180, x2 = lerp(x1 + 30, 880, rp), ry = 1320;
+      ctx.strokeStyle = "#5ce1d6"; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(x1, ry); ctx.lineTo(x2, ry);
+      ctx.moveTo(x1, ry - 44); ctx.lineTo(x1, ry + 44);
+      ctx.moveTo(x2, ry - 44); ctx.lineTo(x2, ry + 44);
+      ctx.stroke();
+      ctx.fillStyle = "#0052cc"; ctx.fillRect((x1 + x2) * 0.5 - 108, ry - 86, 216, 56);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 36px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+      ctx.fillText(`${meters} M`, (x1 + x2) * 0.5, ry - 46); ctx.textAlign = "left";
+    }
+    if (w.id === "s12_stats") {
+      const ctx = el.querySelector(".s12-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      const stats = [
+        { val: "−15%", lbl: "ELECTRICITY USED", pct: 0.62, col: "#00897b", y: 500 },
+        { val: "+10%", lbl: "HIGHER TOP SPEED", pct: 0.78, col: "#0052cc", y: 820 },
+        { val: "−30%", lbl: "TUNNEL NOISE", pct: 0.94, col: "#ff4d2e", y: 1140 },
+      ];
+      stats.forEach((s, idx) => {
+        const bp = eOutBack(clamp((lt - 0.1 - idx * 0.36) / 0.42));
+        if (bp <= 0.01) return;
+        ctx.fillStyle = "#141920"; ctx.font = "bold 30px 'JetBrains Mono', monospace";
+        ctx.fillText(s.lbl, 54, s.y);
+        ctx.fillStyle = "rgba(20,25,32,0.1)";
+        ctx.beginPath(); ctx.roundRect(54, s.y + 24, 972, 128, 16); ctx.fill();
+        ctx.fillStyle = s.col;
+        ctx.beginPath(); ctx.roundRect(54, s.y + 24, Math.max(80, 972 * s.pct * clamp(bp)), 128, 16); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.font = "bold 86px 'Anton', sans-serif";
+        ctx.fillText(s.val, 84, s.y + 118);
+      });
+    }
+    if (w.id === "s13_finale") {
+      const split = w.split > 0 ? w.split : w.dur * 0.46;
+      const p2 = el.querySelector(".s13-p2");
+      cred.className = lt < split ? "" : "light";
+      if (lt < split) {
+        p2.style.opacity = "0";
+        const ctx = el.querySelector(".s13-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+        const lp = clamp(lt / split);
+        // Silent train gliding smoothly right across horizon
+        ctx.fillStyle = "#141920"; ctx.fillRect(0, 1260, W, 12);
+        if (IMGS.train && IMGS.train.complete) {
+          const dw = 980, dh = dw * (IMGS.train.naturalHeight / IMGS.train.naturalWidth);
+          ctx.drawImage(IMGS.train, lerp(-360, 50, eOutCubic(lp)), 1260 - dh + 6, dw, dh);
+        } else {
+          const dh = 980 * (244 / 1268);
+          drawVectorShinkansen500(ctx, lerp(-360, 50, eOutCubic(lp)), 1260 - dh + 10, 980);
+        }
+        // Kingfisher swooping gracefully overhead
+        if (IMGS.kingfisherDive && IMGS.kingfisherDive.complete) {
+          ctx.save(); ctx.translate(lerp(180, 740, lp), lerp(680, 820, lp) + Math.sin(lp * 6) * 24);
+          ctx.rotate(-0.42);
+          ctx.drawImage(IMGS.kingfisherDive, -180, -180, 360, 360);
+          ctx.restore();
+        } else {
+          drawVectorKingfisher(ctx, lerp(180, 740, lp), lerp(680, 820, lp) + Math.sin(lp * 6) * 24, 370, -0.42);
+        }
+      } else {
+        const lt2 = lt - split;
+        p2.style.opacity = String(clamp(lt2 / 0.24));
+        if (lt2 < 0.14) flashOp = Math.max(flashOp, 0.55);
+        el.querySelector(".s13-fuji").style.transform = `scale(${lerp(1.02, 1.12, clamp(lt2 / (w.dur - split)))})`;
+        el.querySelector(".s13-title").style.transform = `scale(${lerp(1.22, 1.0, eOutBack(clamp(lt2 / 0.36)))})`;
+      }
+    }
+  });
+
+  document.getElementById("flash").style.opacity = String(flashOp);
+  const capEl = document.getElementById("cap");
+  const ch = CAP_CHUNKS.find((c) => t >= c.start && t <= c.end);
+  if (!ch) capEl.innerHTML = "";
+  else capEl.innerHTML = `<span class="cap-box">${ch.words.map((w) => `<span class="cap-w ${t >= w.start && t < w.end + 0.04 ? "on" : ""}">${w.text}</span>`).join("")}</span>`;
+};
+</script>
+</body>
+</html>

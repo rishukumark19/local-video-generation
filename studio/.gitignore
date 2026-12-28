@@ -1,0 +1,7 @@
+# Local studio assets & secrets (never commit)
+.env.local
+.venv/
+assets/kokoro/
+lib/__pycache__/
+outputs/*
+!outputs/.gitkeep

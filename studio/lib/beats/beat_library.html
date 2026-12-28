@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reel Studio — Composable Beat Library v2</title>
+  <style>
+    @font-face { font-family: "Anton"; src: url("../../assets/fonts/Anton-Regular.ttf") format("truetype"); font-weight: 400; }
+    @font-face { font-family: "Space Grotesk"; src: url("../../assets/fonts/SpaceGrotesk-Bold.ttf") format("truetype"); font-weight: 700; }
+    @font-face { font-family: "JetBrains Mono"; src: url("../../assets/fonts/JetBrainsMono-Bold.ttf") format("truetype"); font-weight: 700; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #091f2c; }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+(() => {
+  const cv = document.getElementById("c");
+  const ctx = cv.getContext("2d");
+  let W = 1080, H = 1920;
+  let beats = [], words = [], imgs = {}, timeline = [], totalDur = 1;
+  let theme = {
+    bg: "#091f2c", bgDark: "#06151f", ink: "#eef3f1", inkDark: "#eef3f1",
+    accent: "#53e3c6", accent2: "#ff8a3d", gridColor: "rgba(83,227,198,0.07)",
+    fontDisplay: "Anton, Impact, sans-serif", fontMono: "JetBrains Mono, monospace",
+  };
+
+  // Deterministic pseudo-random particles for continuous ambient motion
+  const PARTICLES = Array.from({ length: 48 }, (_, i) => ({
+    x: (i * 197.3) % 1080,
+    y: (i * 313.7) % 1920,
+    r: 1.5 + (i % 4) * 1.1,
+    vy: 28 + (i % 7) * 12,
+    alpha: 0.14 + (i % 5) * 0.06,
+  }));
+
+  function clamp(v, a = 0, b = 1) { return Math.max(a, Math.min(b, v)); }
+  function easeOut(x) { const t = clamp(x); return 1 - Math.pow(1 - t, 3); }
+
+  function loadImage(src) {
+    return new Promise((resolve) => {
+      if (!src) return resolve(null);
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => resolve(null);
+      im.src = src;
+    });
+  }
+
+  function drawGridAndParticles(t, dark) {
+    ctx.fillStyle = dark ? theme.bgDark : theme.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = theme.gridColor;
+    ctx.lineWidth = 2;
+    const step = 90;
+    const offY = (t * 18) % step;
+    for (let x = 0; x <= W; x += step) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = offY - step; y <= H; y += step) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    for (const p of PARTICLES) {
+      const py = (p.y + t * p.vy) % (H + 40) - 20;
+      const px = p.x + Math.sin(t * 1.1 + p.r * 5) * 18;
+      ctx.fillStyle = theme.accent;
+      ctx.globalAlpha = p.alpha;
+      ctx.beginPath(); ctx.arc(px, py, p.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawHeader(b, p, dark) {
+    const ink = dark ? theme.inkDark : theme.ink;
+    const enter = easeOut(p / 0.24);
+    ctx.save();
+    ctx.globalAlpha = enter;
+    ctx.translate(0, (1 - enter) * 28);
+    if (b.badge) {
+      ctx.font = `700 28px ${theme.fontMono}`;
+      const bw = ctx.measureText(b.badge.toUpperCase()).width + 36;
+      ctx.fillStyle = theme.accent2;
+      ctx.fillRect(72, 138, bw, 50);
+      ctx.fillStyle = "#111110";
+      ctx.fillText(b.badge.toUpperCase(), 90, 173);
+    }
+    ctx.fillStyle = ink;
+    ctx.font = `700 94px ${theme.fontDisplay}`;
+    const wordsH = String(b.headline || "").toUpperCase().split(/\s+/);
+    let line = "", yy = 285;
+    for (const w of wordsH) {
+      const cand = line ? `${line} ${w}` : w;
+      if (ctx.measureText(cand).width > W - 144 && line) {
+        ctx.fillText(line, 72, yy);
+        line = w; yy += 96;
+      } else line = cand;
+    }
+    if (line) ctx.fillText(line, 72, yy);
+    ctx.restore();
+  }
+
+  function drawCaptionAndCredit(b, bi, gt) {
+    const activeWords = words.filter((w) => w.beatIdx === bi);
+    if (activeWords.length) {
+      const curIdx = activeWords.findIndex((w) => gt >= w.start && gt <= w.end);
+      const center = curIdx >= 0 ? curIdx : activeWords.length - 1;
+      const slice = activeWords.slice(Math.max(0, center - 2), Math.min(activeWords.length, center + 3));
+      const text = slice.map((w) => w.text).join(" ");
+      ctx.font = `700 40px "Space Grotesk", system-ui, sans-serif`;
+      const tw = ctx.measureText(text).width + 64;
+      const bx = (W - tw) / 2, by = H - 230;
+      ctx.fillStyle = "rgba(10,14,18,0.84)";
+      ctx.beginPath(); ctx.roundRect(bx, by, tw, 76, 18); ctx.fill();
+      let cx = bx + 32;
+      slice.forEach((w) => {
+        const isHi = gt >= w.start && gt <= w.end;
+        ctx.fillStyle = isHi ? theme.accent2 : "#ffffff";
+        ctx.fillText(w.text, cx, by + 51);
+        cx += ctx.measureText(w.text + " ").width;
+      });
+    }
+    if (b.credit) {
+      ctx.font = `700 22px ${theme.fontMono}`;
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.fillText(b.credit, 72, H - 72);
+    }
+  }
+
+  function renderBeat(b, p, lt, dark) {
+    const ink = dark ? theme.inkDark : theme.ink;
+    const cy = 1040;
+    if (b.type === "photo_stamp") {
+      const im = imgs[b.imageKey];
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(72, 540, W - 144, 900, 26); ctx.clip();
+      if (im) {
+        const sc = 1.03 + p * 0.08;
+        const dw = (W - 144) * sc, dh = 900 * sc;
+        ctx.drawImage(im, 72 - (dw - (W - 144)) / 2, 540 - (dh - 900) / 2, dw, dh);
+      } else {
+        ctx.fillStyle = theme.accent; ctx.globalAlpha = 0.16; ctx.fillRect(72, 540, W - 144, 900); ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.roundRect(72, 540, W - 144, 900, 26); ctx.stroke();
+    } else if (b.type === "stat_bars") {
+      const bars = b.bars || [];
+      bars.forEach((bar, i) => {
+        const prog = easeOut((p - i * 0.12) / 0.45);
+        const y = 620 + i * 190;
+        const frac = clamp((Number(bar.value) || 0) / Math.max(1, Number(bar.max) || 100));
+        ctx.fillStyle = ink; ctx.font = `700 34px ${theme.fontMono}`;
+        ctx.fillText(String(bar.label || "").toUpperCase(), 72, y);
+        ctx.fillStyle = "rgba(128,128,128,0.22)";
+        ctx.beginPath(); ctx.roundRect(72, y + 24, W - 144, 58, 12); ctx.fill();
+        ctx.fillStyle = i % 2 === 0 ? theme.accent : theme.accent2;
+        ctx.beginPath(); ctx.roundRect(72, y + 24, (W - 144) * frac * prog, 58, 12); ctx.fill();
+        ctx.fillStyle = ink; ctx.font = `700 44px ${theme.fontDisplay}`;
+        ctx.fillText(`${Math.round((Number(bar.value) || 0) * prog)}${bar.suffix || ""}`, 72 + (W - 280), y);
+      });
+    } else if (b.type === "depth_gauge") {
+      const val = Math.round((Number(b.primaryValue) || 0) * easeOut(p));
+      ctx.fillStyle = theme.accent; ctx.font = `700 120px ${theme.fontDisplay}`;
+      ctx.fillText(`${val.toLocaleString()} ${b.unit || "M"}`, 72, 650);
+      ctx.strokeStyle = ink; ctx.globalAlpha = 0.5; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(140, 740); ctx.lineTo(140, 1460); ctx.stroke(); ctx.globalAlpha = 1;
+      const py = 760 + easeOut(p) * 620;
+      ctx.fillStyle = theme.accent2;
+      ctx.beginPath(); ctx.arc(140, py, 24 + Math.sin(lt * 7) * 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = ink; ctx.font = `700 38px ${theme.fontMono}`;
+      ctx.fillText(b.primaryLabel || "", 200, py + 12);
+      if (b.compareLabel) {
+        ctx.fillStyle = theme.accent;
+        ctx.fillRect(140, 1420, 740, 6);
+        ctx.fillText(`${b.compareLabel} ${b.compareValue ? `(${b.compareValue}${b.unit || ""})` : ""}`, 200, 1390);
+      }
+    } else if (b.type === "atlas_routes" || b.type === "map_finale") {
+      const nodes = (b.nodes && b.nodes.length >= 2) ? b.nodes : [
+        { x: 0.16, y: 0.45, label: b.origin || "START" },
+        { x: 0.5, y: 0.62, label: "HUB" },
+        { x: 0.84, y: 0.45, label: b.destination || "END" },
+      ];
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 5;
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const a = nodes[i], z = nodes[i + 1];
+        const x1 = a.x * W, y1 = 560 + a.y * 780, x2 = z.x * W, y2 = 560 + z.y * 780;
+        const cx = (x1 + x2) / 2, cpy = Math.max(y1, y2) + 120;
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx, cpy, x2, y2); ctx.stroke();
+        ctx.globalAlpha = 1;
+        const tp = (lt * 0.9 + i * 0.3) % 1;
+        const px = (1 - tp) * (1 - tp) * x1 + 2 * (1 - tp) * tp * cx + tp * tp * x2;
+        const py = (1 - tp) * (1 - tp) * y1 + 2 * (1 - tp) * tp * cpy + tp * tp * y2;
+        ctx.fillStyle = theme.accent2;
+        ctx.beginPath(); ctx.arc(px, py, 14, 0, Math.PI * 2); ctx.fill();
+      }
+      nodes.forEach((n) => {
+        const nx = n.x * W, ny = 560 + n.y * 780;
+        ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(nx, ny, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.font = `700 30px ${theme.fontMono}`;
+        ctx.fillText(String(n.label || "").toUpperCase(), nx - 40, ny - 28);
+      });
+    } else if (b.type === "cutaway_layers") {
+      const layers = b.layers || ["CORE", "SHIELD", "ARMOR"];
+      layers.forEach((lbl, i) => {
+        const spread = easeOut(p) * 145;
+        const y = cy + (i - (layers.length - 1) / 2) * spread;
+        ctx.fillStyle = i % 2 === 0 ? theme.accent : theme.accent2;
+        ctx.globalAlpha = 0.85 - i * 0.1;
+        ctx.beginPath(); ctx.roundRect(120, y - 42, W - 240, 84, 18); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#111110"; ctx.font = `700 36px ${theme.fontMono}`;
+        ctx.fillText(String(lbl).toUpperCase(), 164, y + 12);
+      });
+    } else if (b.type === "split_compare") {
+      const div = W * (0.5 + Math.sin(lt * 1.4) * 0.04);
+      ctx.fillStyle = theme.accent; ctx.globalAlpha = 0.22; ctx.fillRect(0, 560, div, 860);
+      ctx.fillStyle = theme.accent2; ctx.fillRect(div, 560, W - div, 860); ctx.globalAlpha = 1;
+      ctx.strokeStyle = ink; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(div, 560); ctx.lineTo(div, 1420); ctx.stroke();
+      ctx.fillStyle = ink; ctx.font = `700 44px ${theme.fontMono}`;
+      ctx.fillText(b.leftLabel.toUpperCase(), 72, 700);
+      ctx.fillText(b.rightLabel.toUpperCase(), div + 48, 700);
+      ctx.font = `700 100px ${theme.fontDisplay}`;
+      if (b.leftValue) ctx.fillText(b.leftValue, 72, 920);
+      if (b.rightValue) ctx.fillText(b.rightValue, div + 48, 920);
+    } else {
+      // shockwave_sim default
+      for (let i = 0; i < 6; i++) {
+        const rp = (lt * 0.75 + i / 6) % 1;
+        ctx.strokeStyle = i % 2 === 0 ? theme.accent : theme.accent2;
+        ctx.globalAlpha = 1 - rp;
+        ctx.lineWidth = 8 * (1 - rp) + 2;
+        ctx.beginPath(); ctx.arc(W / 2, cy, 80 + rp * 430, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      if (b.metricValue) {
+        ctx.fillStyle = ink; ctx.font = `700 120px ${theme.fontDisplay}`;
+        const tw = ctx.measureText(b.metricValue).width;
+        ctx.fillText(b.metricValue, (W - tw) / 2, cy + 32);
+      }
+    }
+  }
+
+  window.__init = async (cfg = {}) => {
+    W = cfg.width || 1080; H = cfg.height || 1920;
+    cv.width = W; cv.height = H;
+    if (cfg.theme) theme = { ...theme, ...cfg.theme };
+    beats = cfg.beats || [];
+    words = cfg.words || [];
+    let cur = 0;
+    timeline = beats.map((b) => {
+      const s = cur, d = Number(b.duration) || 2.8;
+      cur += d;
+      return { b, start: s, end: cur, dur: d };
+    });
+    totalDur = Math.max(0.1, cur);
+    const imgEntries = Object.entries(cfg.images || {});
+    const loaded = await Promise.all(imgEntries.map(([k, v]) => loadImage(v).then((im) => [k, im])));
+    imgs = Object.fromEntries(loaded);
+    window.__seek(0);
+  };
+
+  window.__seek = (t) => {
+    const gt = clamp(t, 0, totalDur - 0.001);
+    let bi = timeline.findIndex((x) => gt >= x.start && gt < x.end);
+    if (bi < 0) bi = Math.max(0, timeline.length - 1);
+    const slot = timeline[bi];
+    if (!slot) return;
+    const lt = gt - slot.start;
+    const p = clamp(lt / Math.max(0.01, slot.dur));
+    drawGridAndParticles(gt, slot.b.dark);
+    renderBeat(slot.b, p, lt, slot.b.dark);
+    drawHeader(slot.b, p, slot.b.dark);
+    drawCaptionAndCredit(slot.b, bi, gt);
+    // Top progress bar
+    ctx.fillStyle = theme.accent2;
+    ctx.fillRect(0, 0, W * (gt / totalDur), 12);
+  };
+})();
+</script>
+</body>
+</html>

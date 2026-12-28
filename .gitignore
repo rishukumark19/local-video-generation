@@ -1,0 +1,28 @@
+# Secrets & local env
+.env
+.env.local
+studio/.env.local
+
+# Python & Node artifacts
+studio/.venv/
+studio/lib/__pycache__/
+**/__pycache__/
+node_modules/
+.DS_Store
+
+# Large model weights (downloaded once by ./setup.sh)
+studio/assets/kokoro/
+
+# Rendered videos & scratch work (regenerated locally)
+studio/outputs/*
+!studio/outputs/.gitkeep
+
+# Graphify transient cache (keep graph.json & GRAPH_REPORT.md tracked)
+graphify-out/.cache/
+graphify-out/cache/
+
+# Keep verified free fonts, PD/CC editorial starter media, docs & graphify outputs tracked:
+# studio/assets/fonts/*.ttf
+# studio/assets/editorial_media/
+# docs/
+# graphify-out/

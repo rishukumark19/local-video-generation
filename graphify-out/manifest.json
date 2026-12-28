@@ -1,0 +1,398 @@
+{
+  "setup.sh": {
+    "mtime": 1798493377.7847242,
+    "seen": 1798493876.4573984,
+    "ast_hash": "3088e4e34b10db4b295f050678ae7a23",
+    "semantic_hash": ""
+  },
+  "studio/lib/audio.mjs": {
+    "mtime": 1798465051.6593218,
+    "seen": 1798493876.4574044,
+    "ast_hash": "80a229ff50765a020411f3a7f667fccf",
+    "semantic_hash": ""
+  },
+  "studio/lib/catalog.mjs": {
+    "mtime": 1798472371.7720969,
+    "seen": 1798493876.457407,
+    "ast_hash": "c22b3be485b3be5c8be130e0ef74e977",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/editorial.css": {
+    "mtime": 1798471416.5084636,
+    "seen": 1798493876.4574084,
+    "ast_hash": "fd592c30a9a5a6d69b1aab84589dc4f6",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/engine.js": {
+    "mtime": 1798472408.588228,
+    "seen": 1798493876.4574096,
+    "ast_hash": "cfab613818a5382d7009f8b6a5be6ac9",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/fx.js": {
+    "mtime": 1798471868.5294561,
+    "seen": 1798493876.4574106,
+    "ast_hash": "9b2229417dac0f9cf29ee168dbc5ad7d",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/heist_pro.css": {
+    "mtime": 1798472347.7390118,
+    "seen": 1798493876.4574115,
+    "ast_hash": "0bb95f0938d7b134845ad936f3e114b1",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/pro.css": {
+    "mtime": 1798471849.0584006,
+    "seen": 1798493876.4574122,
+    "ast_hash": "8c8310b456b71a5946832027b2696887",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/scenes_core.js": {
+    "mtime": 1798469419.526857,
+    "seen": 1798493876.4574132,
+    "ast_hash": "c7da5c3af3bff5641cb05a8766e002fb",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/scenes_editorial.js": {
+    "mtime": 1798471416.5754635,
+    "seen": 1798493876.457414,
+    "ast_hash": "f7c79fe84016d257b49de9750c727576",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/scenes_heist_pro.js": {
+    "mtime": 1798472621.0090027,
+    "seen": 1798493876.4574146,
+    "ast_hash": "2440fe3b31329b24b440f5336bbfb520",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/scenes_motion.js": {
+    "mtime": 1798469419.490857,
+    "seen": 1798493876.4574153,
+    "ast_hash": "ca37a9d01d5f7e42ec595f88738ed355",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/scenes_motion_pro.js": {
+    "mtime": 1798471849.119401,
+    "seen": 1798493876.4574163,
+    "ast_hash": "9ba6cc1941ff103513c0736675c08154",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/styles.css": {
+    "mtime": 1798469333.0316145,
+    "seen": 1798493876.457417,
+    "ast_hash": "c15d0f239d1e1625f31d88b13fc7b343",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema/utils.js": {
+    "mtime": 1798469333.0636146,
+    "seen": 1798493876.4574177,
+    "ast_hash": "1bb6e512916adac0b42e666849572a98",
+    "semantic_hash": ""
+  },
+  "studio/lib/media.mjs": {
+    "mtime": 1798464178.9229522,
+    "seen": 1798493876.4574184,
+    "ast_hash": "881095a636ec9c0ac280e9ccfa24e247",
+    "semantic_hash": ""
+  },
+  "studio/lib/planner.mjs": {
+    "mtime": 1798469443.5179281,
+    "seen": 1798493876.4574192,
+    "ast_hash": "eed899e2579cd18707a6a8252af4a41c",
+    "semantic_hash": ""
+  },
+  "studio/lib/prosody.mjs": {
+    "mtime": 1798465102.3884447,
+    "seen": 1798493876.4574203,
+    "ast_hash": "ac42abe337dbb4e41f4a43a5e5908609",
+    "semantic_hash": ""
+  },
+  "studio/lib/providers.mjs": {
+    "mtime": 1798452095.5224931,
+    "seen": 1798493876.4574213,
+    "ast_hash": "18843bad046d09e47de4e38f62095c32",
+    "semantic_hash": ""
+  },
+  "studio/lib/render.mjs": {
+    "mtime": 1798493344.627782,
+    "seen": 1798493876.457422,
+    "ast_hash": "b49616489c22ca9851086682ae7819da",
+    "semantic_hash": ""
+  },
+  "studio/lib/render_cinema.py": {
+    "mtime": 1798471104.7035255,
+    "seen": 1798493876.4574227,
+    "ast_hash": "6e855c0bd716250aa7cff76ec5716348",
+    "semantic_hash": ""
+  },
+  "studio/lib/render_editorial_frames.py": {
+    "mtime": 1798490037.0999477,
+    "seen": 1798493876.457424,
+    "ast_hash": "22cf85e4d168dc463cbd27db2f3f5268",
+    "semantic_hash": ""
+  },
+  "studio/lib/render_editorial_local.mjs": {
+    "mtime": 1798493443.9276185,
+    "seen": 1798493876.4574246,
+    "ast_hash": "83f45822eedee25d27fa9ac832b3da27",
+    "semantic_hash": ""
+  },
+  "studio/lib/tts_edge.py": {
+    "mtime": 1798492716.018906,
+    "seen": 1798493876.4574256,
+    "ast_hash": "622239cf63b48573e1412b048f4accc6",
+    "semantic_hash": ""
+  },
+  "studio/lib/tts_kokoro.py": {
+    "mtime": 1798492301.3065438,
+    "seen": 1798493876.4574265,
+    "ast_hash": "79c23abee69b60ea13fca4584a264618",
+    "semantic_hash": ""
+  },
+  "studio/package.json": {
+    "mtime": 1798494502.6508427,
+    "seen": 1798494958.4366488,
+    "ast_hash": "dd1a1b284b2a27a433c6f4fe4eb61d8e",
+    "semantic_hash": ""
+  },
+  "studio/public/app_simple.js": {
+    "mtime": 1798493443.9616184,
+    "seen": 1798493876.457428,
+    "ast_hash": "08c19762ef8375cce55c8b0e90533e77",
+    "semantic_hash": ""
+  },
+  "studio/public/styles.css": {
+    "mtime": 1798493443.9456184,
+    "seen": 1798493876.4574287,
+    "ast_hash": "2ec083b78ce9bc895ede3d865671e7d4",
+    "semantic_hash": ""
+  },
+  "studio/server.mjs": {
+    "mtime": 1798494547.9648278,
+    "seen": 1798494958.4366517,
+    "ast_hash": "8450fd03ba8b94d663345277b08c1117",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1798494502.5918427,
+    "seen": 1798494958.4366527,
+    "ast_hash": "cb8412ea1e3358a61fff3ebc66636c79",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1798494587.6868153,
+    "seen": 1798494958.4366543,
+    "ast_hash": "695140bcc8ee1b51e7aa3de82139d406",
+    "semantic_hash": ""
+  },
+  "docs/PROGRESS.md": {
+    "mtime": 1798494556.733825,
+    "seen": 1798494958.4366565,
+    "ast_hash": "030ed2bba8d6f3a06565f26df3f58e15",
+    "semantic_hash": ""
+  },
+  "docs/contentbot-origin-notes.md": {
+    "mtime": 1798451053.9852622,
+    "seen": 1798493876.4574323,
+    "ast_hash": "9107e7b45271554c18bd3cf7211775e3",
+    "semantic_hash": ""
+  },
+  "studio/QUALITY_CHECKLIST.md": {
+    "mtime": 1798493377.7937243,
+    "seen": 1798493876.457433,
+    "ast_hash": "61a389670a5d6035ef67b16c254a9d75",
+    "semantic_hash": ""
+  },
+  "studio/lib/cables_13cut.html": {
+    "mtime": 1798492076.0261369,
+    "seen": 1798493876.457434,
+    "ast_hash": "54a73cc0850b60844c44bddf42abd957",
+    "semantic_hash": ""
+  },
+  "studio/lib/cinema_template.html": {
+    "mtime": 1798472371.4750957,
+    "seen": 1798493876.4574347,
+    "ast_hash": "5f79afeb47b3c2e64c4389ada6ebff6d",
+    "semantic_hash": ""
+  },
+  "studio/lib/mona_13cut.html": {
+    "mtime": 1798489521.005209,
+    "seen": 1798493876.4574354,
+    "ast_hash": "142680362fe948045fe4aba6d43b0d24",
+    "semantic_hash": ""
+  },
+  "studio/lib/shinkansen_13cut.html": {
+    "mtime": 1798489521.0252092,
+    "seen": 1798493876.457436,
+    "ast_hash": "6aa321f90a2e97c7bd3fd1149f1ebf47",
+    "semantic_hash": ""
+  },
+  "studio/public/index.html": {
+    "mtime": 1798493443.9416184,
+    "seen": 1798493876.457437,
+    "ast_hash": "9bb665db99837e2158e16cd483fed021",
+    "semantic_hash": ""
+  },
+  "studio/requirements.txt": {
+    "mtime": 1798493377.7767243,
+    "seen": 1798493876.4574378,
+    "ast_hash": "01ab7ab4b8e689237ff546197caa216b",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/cable_media/cable_cross.jpg": {
+    "mtime": 1798493367.8097413,
+    "seen": 1798493876.4574385,
+    "ast_hash": "07a625c25b8fb99ca70a3275621b5ddf",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/cable_media/cable_ship.jpg": {
+    "mtime": 1798493367.8097413,
+    "seen": 1798493876.4574392,
+    "ast_hash": "d75c3e209f45606d625f7f58d37b07e1",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/cable_media/fiber_glow.jpg": {
+    "mtime": 1798493367.8107414,
+    "seen": 1798493876.45744,
+    "ast_hash": "9987afbb7300a409de131169ae2da673",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/cable_media/telegraph_1858.jpg": {
+    "mtime": 1798493367.8097413,
+    "seen": 1798493876.4574413,
+    "ast_hash": "7cd380fa43c08bf7bee082502171e10c",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/mona_media/emptywall.jpg": {
+    "mtime": 1798493367.8077414,
+    "seen": 1798493876.4574423,
+    "ast_hash": "99ab7b835a7b8fd6a401e6771ebdf85f",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/mona_media/monalisa.jpg": {
+    "mtime": 1798493367.8077414,
+    "seen": 1798493876.457443,
+    "ast_hash": "b545ca1dca3bff7ee07d50f346cecf69",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/mona_media/newspaper.jpg": {
+    "mtime": 1798493367.8077414,
+    "seen": 1798493876.457444,
+    "ast_hash": "56a3e86554d9c02410266bac0fc83e63",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/mona_media/peruggia.jpg": {
+    "mtime": 1798493367.8077414,
+    "seen": 1798493876.4574447,
+    "ast_hash": "ba0003d3d3231c26db0fc868cf407824",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/mona_media/peruggia_head.png": {
+    "mtime": 1798493367.8077414,
+    "seen": 1798493876.4574454,
+    "ast_hash": "8ed4a052d472c135a69cb1bfc299e740",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/shinkansen_media/fuji_train.jpg": {
+    "mtime": 1798493367.8097413,
+    "seen": 1798493876.4574459,
+    "ast_hash": "49d263e8a3192a51dfb5e4009d44729b",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/shinkansen_media/kingfisher.jpg": {
+    "mtime": 1798493367.8087413,
+    "seen": 1798493876.4574466,
+    "ast_hash": "d0c10457b9bcece12324d0fda2c6988b",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/shinkansen_media/shinkansen0_fuji.jpg": {
+    "mtime": 1798493367.8087413,
+    "seen": 1798493876.4574478,
+    "ast_hash": "bef9b87cda6b32e30b57f02da5b2d2d7",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/shinkansen_media/shinkansen500.jpg": {
+    "mtime": 1798493367.8087413,
+    "seen": 1798493876.4574482,
+    "ast_hash": "ec644656d340e02667307db3f8c149c6",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/thumbs/cables.jpg": {
+    "mtime": 1798493367.8117414,
+    "seen": 1798493876.457449,
+    "ast_hash": "c8a36b532ef8195ef810ffa0d9dc4409",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/thumbs/mona.jpg": {
+    "mtime": 1798493367.8107414,
+    "seen": 1798493876.4574497,
+    "ast_hash": "6abd9f80b9d8181d6cd9084c04316cee",
+    "semantic_hash": ""
+  },
+  "studio/assets/editorial_media/thumbs/shink.jpg": {
+    "mtime": 1798493367.8117414,
+    "seen": 1798493876.4574504,
+    "ast_hash": "563ae6d069c18ba09c8518291bc7f101",
+    "semantic_hash": ""
+  },
+  "scripts/install_hooks.sh": {
+    "mtime": 1798494502.6318426,
+    "seen": 1798494958.4366078,
+    "ast_hash": "a6ba284405295d3f848a7270dfd641e3",
+    "semantic_hash": ""
+  },
+  "scripts/pre-commit": {
+    "mtime": 1798494502.6228428,
+    "seen": 1798494958.436613,
+    "ast_hash": "364b0a4c71e51b0e72f326fa67c26696",
+    "semantic_hash": ""
+  },
+  "scripts/update_graph.sh": {
+    "mtime": 1798494502.6118426,
+    "seen": 1798494958.4366155,
+    "ast_hash": "d36e54ca0aaeb36ffc0e42962e5e2ef0",
+    "semantic_hash": ""
+  },
+  "scripts/verify_quality.mjs": {
+    "mtime": 1798494547.9288278,
+    "seen": 1798494958.4366167,
+    "ast_hash": "5f6c9fa3fb1509b53480347a9e0e520b",
+    "semantic_hash": ""
+  },
+  "studio/lib/beats/beat_registry.mjs": {
+    "mtime": 1798494547.936828,
+    "seen": 1798494958.4366236,
+    "ast_hash": "7650285d05a5e3ccaa5f0097bed29209",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1798494502.5848427,
+    "seen": 1798494958.4366534,
+    "ast_hash": "33e279dcdc798df4cee52944ad7db401",
+    "semantic_hash": ""
+  },
+  "docs/LEARNINGS.md": {
+    "mtime": 1798494502.5768428,
+    "seen": 1798494958.4366553,
+    "ast_hash": "ef8c3ff68a4588a9bb90f7caddcce814",
+    "semantic_hash": ""
+  },
+  "docs/ROADMAP.md": {
+    "mtime": 1798494502.5688426,
+    "seen": 1798494958.4366574,
+    "ast_hash": "82e11636023405e3175fbaf357a6aa77",
+    "semantic_hash": ""
+  },
+  "docs/UNSLOTH_PLANNER_SPEC.md": {
+    "mtime": 1798494547.9718277,
+    "seen": 1798494958.4366581,
+    "ast_hash": "4f2e7e14664a1c0c0d918477ee00020c",
+    "semantic_hash": ""
+  },
+  "studio/lib/beats/beat_library.html": {
+    "mtime": 1798494547.9548278,
+    "seen": 1798494958.4366608,
+    "ast_hash": "ec37d05304afae8bef2f464e956621b1",
+    "semantic_hash": ""
+  }
+}

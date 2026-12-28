@@ -1,0 +1,11 @@
+.git
+.env
+.env.local
+studio/.env.local
+studio/.venv
+studio/assets/kokoro
+studio/outputs/*.mp4
+graphify-out/cache
+graphify-out/.cache
+**/__pycache__
+node_modules

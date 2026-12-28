@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  @font-face { font-family: "Anton"; src: url("../assets/fonts/Anton-Regular.ttf") format("truetype"); font-weight: 400 900; font-display: block; }
+  @font-face { font-family: "Space Grotesk"; src: url("../assets/fonts/SpaceGrotesk-Bold.ttf") format("truetype"); font-weight: 400 800; font-display: block; }
+  @font-face { font-family: "JetBrains Mono"; src: url("../assets/fonts/JetBrainsMono-Bold.ttf") format("truetype"); font-weight: 400 800; font-display: block; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #071924; font-family: "Space Grotesk", sans-serif; color: #eef3f1; }
+  #stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #071924; }
+  .beat { position: absolute; inset: 0; overflow: hidden; display: none; }
+  .abyss-bg { position: absolute; inset: 0; background: radial-gradient(circle at 50% 20%, #15445c 0%, #091f2c 58%, #040d13 100%); }
+  .chart-grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(to right, rgba(83,227,198,0.08) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(83,227,198,0.08) 1px, transparent 1px);
+    background-size: 72px 72px;
+  }
+  .anton { font-family: "Anton", sans-serif; text-transform: uppercase; letter-spacing: 0.015em; line-height: 0.94; }
+  .mono { font-family: "JetBrains Mono", monospace; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+  .tag {
+    display: inline-block; padding: 9px 18px; border-radius: 6px;
+    background: #53e3c6; color: #05161f;
+    font-family: "JetBrains Mono", monospace; font-size: 24px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .tag.coral { background: #ff8a3d; color: #09151c; }
+  .tag.red { background: #e8483c; color: #fff; }
+  .full-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  canvas.layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #flash { position: absolute; inset: 0; background: #53e3c6; opacity: 0; pointer-events: none; z-index: 80; }
+  #cap { position: absolute; left: 40px; right: 40px; bottom: 132px; z-index: 70; text-align: center; pointer-events: none; }
+  .cap-pill {
+    display: inline-block; padding: 11px 24px; background: rgba(4,14,20,0.94); color: #eef3f1;
+    border: 2px solid rgba(83,227,198,0.4); border-radius: 12px;
+    font-family: "Space Grotesk", sans-serif; font-weight: 800; font-size: 37px; line-height: 1.18; max-width: 96%;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  }
+  .cap-w { display: inline-block; margin: 0 5px; }
+  .cap-w.on { color: #ff8a3d; }
+  #prog { position: absolute; top: 0; left: 0; right: 0; height: 9px; background: rgba(255,255,255,0.1); z-index: 90; }
+  #progIn { height: 100%; width: 0%; background: linear-gradient(90deg, #53e3c6, #ff8a3d); }
+  #credit { position: absolute; left: 26px; bottom: 26px; z-index: 75; font-family: "JetBrains Mono", monospace; font-size: 16px; color: rgba(238,243,241,0.65); text-shadow: 0 1px 4px rgba(0,0,0,0.65); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="beats"></div>
+  <div id="flash"></div>
+  <div id="cap"></div>
+  <div id="prog"><div id="progIn"></div></div>
+  <div id="credit"></div>
+</div>
+<script>
+const W = 1080, H = 1920;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const eOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+const eOutBack = (t) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const eInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+let CFG = null, WINS = [], CAP_CHUNKS = [], IMGS = {};
+function preloadImgs(obj) {
+  return Promise.all(Object.entries(obj || {}).map(([k, src]) => new Promise((res) => {
+    if (!src) return res();
+    const im = new Image(); im.onload = () => res(); im.onerror = () => res(); im.src = src; IMGS[k] = im;
+  })));
+}
+function mkCv(cls) { return `<canvas class="layer ${cls}" width="${W}" height="${H}"></canvas>`; }
+
+// Reusable live ocean snow / bioluminescent plankton field so EVERY underwater frame breathes!
+function drawMarineSnow(ctx, t, count = 48, riseSpeed = 70, col = "rgba(83,227,198,0.38)") {
+  for (let i = 0; i < count; i++) {
+    const sx = ((i * 173.7) % W) + Math.sin(t * (0.8 + (i % 5) * 0.25) + i) * 26;
+    const sy = H - (((i * 197.3) + t * (riseSpeed + (i % 7) * 28)) % H);
+    const r = 2 + (i % 4) * 1.4;
+    ctx.fillStyle = i % 6 === 0 ? "rgba(255,138,61,0.45)" : col;
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawSunRays(ctx, t, alpha = 0.08) {
+  ctx.save();
+  for (let i = 0; i < 6; i++) {
+    const bx = 110 + i * 190 + Math.sin(t * 0.6 + i * 1.3) * 45;
+    const g = ctx.createLinearGradient(bx, 0, bx + 120, 1100);
+    g.addColorStop(0, `rgba(120,235,245,${alpha})`);
+    g.addColorStop(1, "rgba(120,235,245,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(bx - 30, 0); ctx.lineTo(bx + 70, 0); ctx.lineTo(bx + 240, 1200); ctx.lineTo(bx + 40, 1200); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+window.__init = async function (cfg) {
+  CFG = cfg;
+  await preloadImgs(cfg.images);
+  const root = document.getElementById("beats"); root.innerHTML = "";
+  WINS = []; let cur = 0;
+  cfg.beats.forEach((b, i) => {
+    const d = Math.max(1.2, Number(b.duration) || 2.5);
+    WINS.push({ start: cur, end: cur + d, dur: d, id: b.id, credit: b.credit || "", split: b.split || 0 });
+    cur += d;
+    const div = document.createElement("div"); div.className = "beat"; div.id = `c-${i}`;
+    div.innerHTML = buildBeat(b, cfg.images);
+    root.appendChild(div);
+  });
+  CAP_CHUNKS = [];
+  const ws = cfg.words || [];
+  WINS.forEach((win, bi) => {
+    const bws = ws.filter((w) => w.beatIdx === bi);
+    for (let i = 0; i < bws.length; i += 4) {
+      const ch = bws.slice(i, i + 4);
+      CAP_CHUNKS.push({ start: Math.max(win.start, ch[0].start), end: Math.min(win.end - 0.02, ch[ch.length - 1].end + 0.14), words: ch });
+    }
+  });
+  return { totalDur: cur, beats: WINS.length };
+};
+
+function buildBeat(b, imgs) {
+  switch (b.id) {
+    case "c1_myth":
+      return `<div class="abyss-bg"></div><div class="chart-grid"></div>
+        <div style="position:absolute;left:54px;top:92px;z-index:10"><span class="tag coral">THE MYTH</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:164px;font-size:116px;color:#eef3f1;z-index:10">SATELLITES?<br/><span style="color:#ff8a3d">NOT EVEN CLOSE.</span></div>
+        ${mkCv("c1-cv")}
+        <div class="c1-stamp" style="position:absolute;left:50%;top:57%;transform:translate(-50%,-50%) rotate(-8deg);padding:14px 36px;background:#e8483c;color:#fff;font-family:'Anton',sans-serif;font-size:132px;border:8px solid #eef3f1;box-shadow:12px 12px 0 rgba(0,0,0,0.5);z-index:12">✗ &lt; 1%</div>`;
+
+    case "c2_truth":
+      return `<div class="abyss-bg"></div>
+        <div style="position:absolute;left:54px;top:92px;z-index:10"><span class="tag">THE REAL INTERNET</span></div>
+        <div class="anton c2-pct" style="position:absolute;left:54px;top:162px;font-size:194px;color:#53e3c6;text-shadow:0 8px 0 rgba(4,14,20,0.6);z-index:10">99%</div>
+        <div class="mono" style="position:absolute;left:58px;top:364px;font-size:28px;color:#eef3f1;z-index:10">CROSSES THE OCEAN FLOOR</div>
+        ${mkCv("c2-cv")}`;
+
+    case "c3_count":
+      return `<div class="abyss-bg"></div><div class="chart-grid"></div>
+        <div style="position:absolute;left:54px;top:92px;z-index:10"><span class="tag">GLOBAL NETWORK</span></div>
+        <div class="anton c3-num" style="position:absolute;left:54px;top:162px;font-size:152px;color:#eef3f1;z-index:10">0+ CABLES</div>
+        <div class="mono" style="position:absolute;left:58px;top:324px;font-size:26px;color:#ff8a3d;z-index:10">LINKING EVERY CONTINENT</div>
+        ${mkCv("c3-cv")}`;
+
+    case "c4_ship":
+      return `<img class="full-img c4-img" src="${imgs.cableShip}" style="object-position:48% 52%;filter:contrast(1.08) saturate(1.1)" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,25,36,0.66) 0%,rgba(7,25,36,0.08) 46%,rgba(7,25,36,0.82) 100%)"></div>
+        <div style="position:absolute;left:54px;top:92px"><span class="tag coral">CABLE-LAYING VESSEL</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:164px;font-size:108px;color:#fff;text-shadow:0 6px 0 #091f2c">BUILT FOR<br/><span style="color:#53e3c6">THE ABYSS.</span></div>
+        ${mkCv("c4-cv")}`;
+
+    case "c5_lay":
+      return `<div class="abyss-bg"></div>
+        <div style="position:absolute;left:54px;top:92px;z-index:10"><span class="tag">LAYING THE LINE</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:164px;font-size:104px;color:#eef3f1;z-index:10">THOUSANDS OF<br/><span style="color:#ff8a3d">KILOMETERS.</span></div>
+        ${mkCv("c5-cv")}`;
+
+    case "c6_hair":
+      return `<div class="abyss-bg"></div><div class="chart-grid"></div>
+        <div style="position:absolute;left:54px;top:92px;z-index:10"><span class="tag">MICROSCOPE VIEW</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:164px;font-size:106px;color:#eef3f1;z-index:10">THINNER THAN<br/><span style="color:#53e3c6">A HUMAN HAIR.</span></div>
+        ${mkCv("c6-cv")}`;
+
+    case "c7_glow":
+      return `<img class="full-img c7-img" src="${imgs.fiberGlow}" style="object-position:50% 45%;filter:contrast(1.16) saturate(1.2)" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,14,20,0.68) 0%,rgba(4,14,20,0.06) 45%,rgba(4,14,20,0.82) 100%)"></div>
+        <div style="position:absolute;left:54px;top:92px;z-index:10"><span class="tag coral">OPTICAL FIBERS</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:164px;font-size:118px;color:#fff;text-shadow:0 6px 0 #ff8a3d;z-index:10">PURE<br/>LASER LIGHT.</div>
+        ${mkCv("c7-cv")}`;
+
+    case "c8_bounce":
+      return `<div class="abyss-bg"></div><div class="chart-grid"></div>
+        <div style="position:absolute;left:54px;top:92px;z-index:10"><span class="tag">TOTAL INTERNAL REFLECTION</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:164px;font-size:118px;color:#53e3c6;z-index:10">200,000 KM/S</div>
+        <div class="mono" style="position:absolute;left:58px;top:296px;font-size:26px;color:#ff8a3d;z-index:10">LIGHT TRAPPED IN GLASS</div>
+        ${mkCv("c8-cv")}`;
+
+    case "c9_depth":
+      return `<div class="abyss-bg"></div><div class="chart-grid"></div>
+        <div style="position:absolute;left:54px;top:92px;z-index:10"><span class="tag coral">EXTREME DEPTH</span></div>
+        <div class="anton c9-d" style="position:absolute;left:54px;top:162px;font-size:150px;color:#eef3f1;z-index:10">0 M</div>
+        <div class="mono" style="position:absolute;left:58px;top:322px;font-size:24px;color:#53e3c6;z-index:10">VS MOUNT EVEREST · 8,849 M</div>
+        ${mkCv("c9-cv")}`;
+
+    case "c10_shark":
+      return `<div class="abyss-bg"></div>
+        <div style="position:absolute;left:54px;top:92px;z-index:10"><span class="tag red">SHARK BITE · 1980s</span></div>
+        <div class="anton" style="position:absolute;left:54px;top:164px;font-size:114px;color:#eef3f1;z-index:10">YES, SHARKS<br/><span style="color:#ff8a3d">BIT THEM.</span></div>
+        ${mkCv("c10-cv")}`;
+
+    case "c11_armor":
+      return `<div class="c11-p1" style="position:absolute;inset:0">
+          <img class="full-img c11-img" src="${imgs.cableCross}" style="object-position:50% 50%;filter:contrast(1.12)" />
+          <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,25,36,0.68) 0%,rgba(7,25,36,0.06) 48%,rgba(7,25,36,0.84) 100%)"></div>
+          <div style="position:absolute;left:54px;top:92px"><span class="tag coral">ARMORED CROSS-SECTION</span></div>
+          <div class="anton" style="position:absolute;left:54px;top:164px;font-size:108px;color:#fff">STEEL.<br/><span style="color:#53e3c6">COPPER. ARMOR.</span></div>
+          ${mkCv("c11-scan")}
+        </div>
+        <div class="c11-p2" style="position:absolute;inset:0;opacity:0">
+          <div class="abyss-bg"></div><div class="chart-grid"></div>
+          <div style="position:absolute;left:54px;top:92px"><span class="tag">EXPLODED CUTAWAY</span></div>
+          <div class="anton" style="position:absolute;left:54px;top:164px;font-size:100px;color:#eef3f1">4 LAYERS<br/><span style="color:#ff8a3d">OF PROTECTION.</span></div>
+          ${mkCv("c11-cv")}
+        </div>`;
+
+    case "c12_1858":
+      return `<div style="position:absolute;inset:0;background:#dfd6c3"></div>
+        <img class="full-img c12-img" src="${imgs.telegraph1858}" style="object-position:20% 50%;filter:sepia(0.18) contrast(1.08)" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,25,36,0.62) 0%,rgba(7,25,36,0.08) 52%,rgba(7,25,36,0.78) 100%)"></div>
+        <div style="position:absolute;left:54px;top:92px;z-index:10"><span class="tag coral">FIRST TRANSATLANTIC CABLE</span></div>
+        <div class="c12-yr anton" style="position:absolute;left:54px;top:164px;font-size:178px;color:#fff;text-shadow:0 8px 0 #ff8a3d;z-index:10">1858</div>
+        ${mkCv("c12-cv")}`;
+
+    case "c13_finale":
+      return `<div class="abyss-bg"></div><div class="chart-grid"></div>
+        <div class="c13-p1" style="position:absolute;inset:0">
+          <div style="position:absolute;left:54px;top:92px"><span class="tag">EVERY MESSAGE</span></div>
+          <div class="anton" style="position:absolute;left:54px;top:164px;font-size:100px;color:#eef3f1">THROUGH<br/><span style="color:#53e3c6">TOTAL DARKNESS.</span></div>
+          ${mkCv("c13-cv")}
+        </div>
+        <div class="c13-p2" style="position:absolute;inset:0;opacity:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:60px;background:radial-gradient(circle at 50% 42%,#16465f 0%,#091f2c 62%,#040d13 100%)">
+          ${mkCv("c13-end-cv")}
+          <span class="tag coral" style="position:relative;margin-bottom:28px;z-index:5">1.4M KM · $10T / DAY</span>
+          <div class="anton c13-title" style="position:relative;font-size:148px;color:#eef3f1;text-shadow:0 10px 0 #0e4a5e;z-index:5">UNDER<br/><span style="color:#53e3c6">EVERY</span><br/><span style="color:#ff8a3d">OCEAN.</span></div>
+        </div>`;
+  }
+  return "";
+}
+
+window.__seek = function (t) {
+  const tot = WINS.length ? WINS[WINS.length - 1].end : 1;
+  document.getElementById("progIn").style.width = `${clamp(t / tot) * 100}%`;
+  let flashOp = 0;
+
+  WINS.forEach((w, i) => {
+    const el = document.getElementById(`c-${i}`);
+    if (t < w.start || t >= w.end + (i === WINS.length - 1 ? 0.1 : 0)) { el.style.display = "none"; return; }
+    el.style.display = "block";
+    const lt = t - w.start, p = clamp(lt / w.dur);
+    if (i > 0 && lt < 0.09) flashOp = Math.max(flashOp, (1 - lt / 0.09) * 0.25);
+    document.getElementById("credit").textContent = w.credit;
+
+    if (w.id === "c1_myth") {
+      const ctx = el.querySelector(".c1-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Twinkling stars & high-orbit sweep
+      for (let k = 0; k < 44; k++) {
+        ctx.fillStyle = `rgba(238,243,241,${0.2 + 0.5 * Math.abs(Math.sin(lt * 3 + k * 2.1))})`;
+        ctx.beginPath(); ctx.arc((k * 197) % W, 420 + (k * 131) % 860, 2 + (k % 3), 0, Math.PI * 2); ctx.fill();
+      }
+      // Recoil shake when ✗ <1% slams!
+      const impact = clamp((lt - 0.52) / 0.18);
+      const shk = lt > 0.52 && lt < 0.85 ? Math.sin(lt * 90) * 14 * (1 - (lt - 0.52) / 0.33) : 0;
+      ctx.save(); ctx.translate(shk, shk * 0.5);
+      // Glowing Earth arc
+      const eg = ctx.createRadialGradient(540, 2120, 620, 540, 2120, 960);
+      eg.addColorStop(0, "#1d6f8a"); eg.addColorStop(0.85, "#0d3549"); eg.addColorStop(1, "rgba(83,227,198,0.5)");
+      ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(540, 2120, 880, Math.PI * 1.12, Math.PI * 1.88); ctx.fill();
+      ctx.strokeStyle = "#53e3c6"; ctx.lineWidth = 8; ctx.stroke();
+      // Orbit ring
+      ctx.strokeStyle = "rgba(255,138,61,0.35)"; ctx.lineWidth = 5; ctx.setLineDash([16, 12]);
+      ctx.beginPath(); ctx.arc(540, 1780, 1020, Math.PI * 1.2, Math.PI * 1.8); ctx.stroke(); ctx.setLineDash([]);
+      // Large detailed satellite with expanding ping waves
+      const ang = lerp(Math.PI * 1.28, Math.PI * 1.70, p);
+      const sx = 540 + Math.cos(ang) * 1020, sy = 1780 + Math.sin(ang) * 1020;
+      // Expanding signal arcs down to Earth
+      for (let r = 0; r < 3; r++) {
+        const rp = ((lt * 2.2 + r * 0.33) % 1);
+        ctx.strokeStyle = `rgba(255,138,61,${(1 - rp) * 0.7})`; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(sx, sy + 20, lerp(30, 220, rp), 0.7, 2.44); ctx.stroke();
+      }
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang + Math.PI * 0.5);
+      // Solar wings
+      ctx.fillStyle = "#1d4ed8"; ctx.strokeStyle = "#eef3f1"; ctx.lineWidth = 4;
+      ctx.fillRect(-146, -24, 102, 48); ctx.strokeRect(-146, -24, 102, 48);
+      ctx.fillRect(44, -24, 102, 48); ctx.strokeRect(44, -24, 102, 48);
+      ctx.strokeStyle = "#93c5fd"; ctx.lineWidth = 2;
+      [-112, -78, 78, 112].forEach((gx) => { ctx.beginPath(); ctx.moveTo(gx, -24); ctx.lineTo(gx, 24); ctx.stroke(); });
+      // Foil bus + dish
+      ctx.fillStyle = "#ff8a3d"; ctx.strokeStyle = "#eef3f1"; ctx.lineWidth = 4;
+      ctx.fillRect(-38, -36, 76, 72); ctx.strokeRect(-38, -36, 76, 72);
+      ctx.fillStyle = "#eef3f1"; ctx.beginPath(); ctx.arc(0, 48, 22, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.restore();
+      // Dramatic stamp slam
+      const st = el.querySelector(".c1-stamp");
+      const sp = eOutBack(clamp((lt - 0.50) / 0.28));
+      st.style.opacity = String(clamp((lt - 0.50) / 0.08));
+      st.style.transform = `translate(-50%,-50%) rotate(${-8 + shk * 0.25}deg) scale(${lerp(2.4, 1.0, sp)})`;
+    }
+    if (w.id === "c2_truth") {
+      const ctx = el.querySelector(".c2-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      const dive = eInOut(p);
+      drawSunRays(ctx, lt, lerp(0.14, 0.04, dive));
+      // Rapidly rushing vertical depth scale ticks whipping UP!
+      const depthNow = lerp(0, 5200, dive);
+      const surfY = lerp(650, -280, dive);
+      if (surfY > -100) {
+        const wg = ctx.createLinearGradient(0, surfY, 0, surfY + 120);
+        wg.addColorStop(0, "rgba(83,227,198,0.55)"); wg.addColorStop(1, "rgba(83,227,198,0)");
+        ctx.fillStyle = wg; ctx.fillRect(0, surfY, W, 120);
+        ctx.strokeStyle = "#eef3f1"; ctx.lineWidth = 7;
+        ctx.beginPath(); for (let x = 0; x <= W; x += 24) { const y = surfY + Math.sin(x * 0.02 + lt * 6) * 10; x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke();
+      }
+      // Fast parallax depth ruler on right edge
+      const pxPerM = 0.55;
+      for (let m = 0; m <= 6000; m += 500) {
+        const ry = 960 + (m - depthNow) * pxPerM;
+        if (ry < 400 || ry > 1640) continue;
+        ctx.strokeStyle = "rgba(83,227,198,0.35)"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(W - 90, ry); ctx.lineTo(W - 30, ry); ctx.stroke();
+        ctx.fillStyle = "rgba(238,243,241,0.68)"; ctx.font = "bold 22px 'JetBrains Mono', monospace"; ctx.textAlign = "right";
+        ctx.fillText(`${m}M`, W - 104, ry + 7); ctx.textAlign = "left";
+      }
+      drawMarineSnow(ctx, lt, 64, 240);
+      // Seabed rising up at the bottom with 3 glowing parallel armored cables!
+      const bedY = lerp(1960, 1290, eOutCubic(clamp((p - 0.18) / 0.72)));
+      ctx.fillStyle = "#081720"; ctx.strokeStyle = "#225268"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, bedY + 30);
+      ctx.lineTo(240, bedY - 50); ctx.lineTo(540, bedY + 60); ctx.lineTo(820, bedY - 40); ctx.lineTo(W, bedY + 20); ctx.lineTo(W, H); ctx.closePath(); ctx.fill(); ctx.stroke();
+      [0, 26, 52].forEach((off, ci) => {
+        ctx.strokeStyle = ci === 1 ? "#53e3c6" : "#ff8a3d"; ctx.lineWidth = ci === 1 ? 11 : 7;
+        ctx.beginPath(); ctx.moveTo(0, bedY + off); ctx.bezierCurveTo(280, bedY - 56 + off, 660, bedY + 64 + off, W, bedY + 12 + off); ctx.stroke();
+        // Fast racing data packets
+        for (let k = 0; k < 3; k++) {
+          const px = ((lt * (520 + ci * 140)) + k * 420) % (W + 120) - 60;
+          const u = px / W;
+          const py = bedY + off + Math.sin(u * Math.PI * 2) * -32;
+          ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+      ctx.fillStyle = "#53e3c6"; ctx.font = "bold 30px 'JetBrains Mono', monospace";
+      ctx.fillText(`DEPTH: ${Math.round(depthNow).toLocaleString()} M`, 54, 1520);
+    }
+    if (w.id === "c3_count") {
+      el.querySelector(".c3-num").textContent = `${Math.round(eOutCubic(clamp(p / 0.72)) * 550)}+ CABLES`;
+      const ctx = el.querySelector(".c3-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Radar ring sweep behind world atlas
+      const rSweep = ((lt * 320) % 620);
+      ctx.strokeStyle = `rgba(83,227,198,${(1 - rSweep / 620) * 0.25})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(540, 960, rSweep, 0, Math.PI * 2); ctx.stroke();
+      // Stylized continents
+      ctx.fillStyle = "#174257"; ctx.strokeStyle = "rgba(83,227,198,0.34)"; ctx.lineWidth = 3; ctx.lineJoin = "round";
+      const polys = [
+        [[46,650],[120,600],[225,580],[295,625],[332,685],[300,745],[255,785],[238,855],[210,895],[175,950],[150,925],[155,865],[112,825],[78,765],[58,710]],
+        [[335,540],[405,532],[422,585],[372,625],[340,595]],
+        [[212,960],[278,975],[342,1045],[352,1105],[312,1195],[272,1295],[238,1360],[215,1290],[208,1185],[188,1075]],
+        [[455,650],[505,600],[575,588],[625,620],[632,690],[585,738],[542,748],[498,745],[462,718]],
+        [[465,782],[555,768],[632,812],[662,895],[685,965],[648,1070],[612,1210],[555,1268],[518,1165],[498,1035],[452,925],[448,840]],
+        [[618,622],[740,578],[885,590],[1015,638],[1032,720],[965,785],[925,860],[862,925],[805,892],[752,945],[718,865],[665,830],[628,762]],
+        [[848,1095],[938,1078],[998,1135],[995,1222],[925,1248],[856,1205],[838,1148]],
+      ];
+      polys.forEach((pl) => { ctx.beginPath(); pl.forEach(([x, y], idx) => idx ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); ctx.stroke(); });
+      // Dense 14-route glowing global network!
+      const routes = [
+        [270,730,485,680,380,600],[260,760,480,720,370,690],[245,815,470,835,360,810],
+        [325,1075,495,975,410,1040],[310,1165,525,1160,420,1265],[475,710,470,840,425,775],
+        [520,745,675,850,595,880],[675,850,760,915,725,955],[760,915,875,920,835,980],
+        [875,920,930,1115,965,1020],[760,915,895,1120,760,1100],[638,1180,870,1180,750,1275],
+        [960,740,1080,760,1030,680],[0,760,110,760,55,700],
+      ];
+      routes.forEach(([x1, y1, x2, y2, cx, cy], k) => {
+        const ap = eOutCubic(clamp((lt - k * 0.055) / 0.55));
+        if (ap <= 0) return;
+        ctx.strokeStyle = k % 2 === 0 ? "#53e3c6" : "#ff8a3d"; ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        for (let s = 0; s <= 22; s++) {
+          const u = (s / 22) * ap;
+          const xx = (1 - u) * (1 - u) * x1 + 2 * (1 - u) * u * cx + u * u * x2;
+          const yy = (1 - u) * (1 - u) * y1 + 2 * (1 - u) * u * cy + u * u * y2;
+          s === 0 ? ctx.moveTo(xx, yy) : ctx.lineTo(xx, yy);
+        }
+        ctx.stroke();
+        const u = (lt * 1.15 + k * 0.23) % 1;
+        ctx.fillStyle = "#fff";
+        ctx.beginPath(); ctx.arc((1 - u) * (1 - u) * x1 + 2 * (1 - u) * u * cx + u * u * x2, (1 - u) * (1 - u) * y1 + 2 * (1 - u) * u * cy + u * u * y2, 6, 0, Math.PI * 2); ctx.fill();
+      });
+      // Pulsing landing-station hubs
+      [[265,745,"NYC"],[485,688,"LDN"],[720,860,"BOM"],[965,738,"TYO"],[945,1175,"SYD"]].forEach(([hx, hy, lbl], k) => {
+        const pr = 8 + ((lt * 32 + k * 11) % 24);
+        ctx.strokeStyle = `rgba(255,138,61,${1 - (pr - 8) / 24})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(hx, hy, pr, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(hx, hy, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.font = "bold 20px 'JetBrains Mono', monospace"; ctx.fillText(lbl, hx + 12, hy - 10);
+      });
+    }
+    if (w.id === "c4_ship") {
+      el.querySelector(".c4-img").style.transform = `scale(${lerp(1.0, 1.16, eOutCubic(p))}) translateX(${lerp(-14, 14, p)}px)`;
+      const ctx = el.querySelector(".c4-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Sweeping sonar ping arc + live telemetry box
+      const sr = ((lt * 290) % 520);
+      ctx.strokeStyle = `rgba(83,227,198,${(1 - sr / 520) * 0.5})`; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(540, 1280, sr, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      ctx.fillStyle = "rgba(5,17,24,0.82)"; ctx.strokeStyle = "#53e3c6"; ctx.lineWidth = 3;
+      ctx.fillRect(54, 1340, 420, 118); ctx.strokeRect(54, 1340, 420, 118);
+      ctx.fillStyle = "#53e3c6"; ctx.font = "bold 24px 'JetBrains Mono', monospace";
+      ctx.fillText(`PAYOUT: ${(1.2 + Math.sin(lt * 2) * 0.1).toFixed(1)} KM/HR`, 78, 1390);
+      ctx.fillStyle = "#ff8a3d";
+      ctx.fillText(`LOAD: 8,500 TONS CABLE`, 78, 1432);
+    }
+    if (w.id === "c5_lay") {
+      const ctx = el.querySelector(".c5-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      const seaY = 670;
+      drawSunRays(ctx, lt, 0.1);
+      const wg = ctx.createLinearGradient(0, seaY, 0, H);
+      wg.addColorStop(0, "#1c6b82"); wg.addColorStop(0.5, "#0b2e42"); wg.addColorStop(1, "#040d14");
+      ctx.fillStyle = wg; ctx.fillRect(0, seaY, W, H - seaY);
+      drawMarineSnow(ctx, lt, 45, 95);
+      // Seabed canyon ridges
+      ctx.fillStyle = "#08141c"; ctx.strokeStyle = "#204e63"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, 1330); ctx.lineTo(340, 1395); ctx.lineTo(660, 1295); ctx.lineTo(W, 1380); ctx.lineTo(W, H); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Swimming fish school
+      for (let f = 0; f < 5; f++) {
+        const fx = W - ((lt * 160 + f * 220) % (W + 120));
+        const fy = 950 + f * 48 + Math.sin(lt * 4 + f) * 16;
+        ctx.fillStyle = "rgba(83,227,198,0.45)";
+        ctx.beginPath(); ctx.ellipse(fx, fy, 20, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(fx + 18, fy); ctx.lineTo(fx + 30, fy - 9); ctx.lineTo(fx + 30, fy + 9); ctx.closePath(); ctx.fill();
+      }
+      const sx = lerp(240, 820, p);
+      // Glowing unspooled cable + dust puff where cable touches down!
+      const touchX = Math.max(20, sx - 250);
+      ctx.strokeStyle = "#ff8a3d"; ctx.lineWidth = 11;
+      ctx.beginPath(); ctx.moveTo(0, 1332); ctx.lineTo(touchX, 1372);
+      ctx.bezierCurveTo(touchX + 120, 1370, sx - 130, seaY + 220, sx - 130, seaY - 30); ctx.stroke();
+      for (let d = 0; d < 6; d++) {
+        const dp = ((lt * 2.5 + d * 0.2) % 1);
+        ctx.fillStyle = `rgba(180,210,220,${(1 - dp) * 0.35})`;
+        ctx.beginPath(); ctx.arc(touchX - dp * 50, 1365 - dp * 26, 10 + dp * 26, 0, Math.PI * 2); ctx.fill();
+      }
+      // Detailed multi-deck rocking ship with SPINNING cable reel!
+      ctx.save(); ctx.translate(sx, seaY + Math.sin(lt * 3.8) * 9); ctx.rotate(Math.sin(lt * 2.7) * 0.03);
+      ctx.fillStyle = "#d93d32"; ctx.strokeStyle = "#eef3f1"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(-165, -10); ctx.lineTo(175, -10); ctx.lineTo(205, -62); ctx.lineTo(-148, -62); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#eef3f1"; ctx.fillRect(-100, -110, 210, 48); ctx.strokeRect(-100, -110, 210, 48);
+      ctx.fillRect(10, -162, 74, 52); ctx.strokeRect(10, -162, 74, 52);
+      ctx.fillStyle = "#091f2c"; [22, 42, 62].forEach((wx) => ctx.fillRect(wx, -148, 12, 16));
+      // Spinning orange/seafoam reel drum at stern
+      ctx.save(); ctx.translate(-128, -70); ctx.rotate(-lt * 5.0);
+      ctx.fillStyle = "#ff8a3d"; ctx.strokeStyle = "#eef3f1"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#091f2c"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(-28, 0); ctx.lineTo(28, 0); ctx.moveTo(0, -28); ctx.lineTo(0, 28); ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+      ctx.strokeStyle = "#53e3c6"; ctx.lineWidth = 7;
+      ctx.beginPath(); for (let x = 0; x <= W; x += 24) { const y = seaY + Math.sin(x * 0.02 + lt * 5.5) * 9; x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke();
+    }
+    if (w.id === "c6_hair") {
+      const ctx = el.querySelector(".c6-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Giant glowing microscope lens ring
+      ctx.fillStyle = "rgba(8,30,44,0.88)"; ctx.strokeStyle = "#53e3c6"; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.arc(540, 960, 390, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.beginPath(); ctx.arc(540, 960, 382, 0, Math.PI * 2); ctx.clip();
+      // Thick textured human hair strand across upper half
+      const hg = ctx.createLinearGradient(0, 660, 0, 880);
+      hg.addColorStop(0, "#cbd5e1"); hg.addColorStop(0.45, "#f8fafc"); hg.addColorStop(1, "#64748b");
+      ctx.fillStyle = hg; ctx.fillRect(140, 680, 800, 195);
+      ctx.fillStyle = "#091f2c"; ctx.font = "bold 34px 'JetBrains Mono', monospace"; ctx.fillText("HUMAN HAIR · 70 µm", 290, 790);
+      // 12 ultra-thin razor-sharp glowing fiber cores shooting photons in parallel!
+      for (let f = 0; f < 6; f++) {
+        const fy = 1015 + f * 30;
+        ctx.strokeStyle = f === 2 ? "#ff8a3d" : "#53e3c6"; ctx.lineWidth = f === 2 ? 12 : 6;
+        ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 16;
+        ctx.beginPath(); ctx.moveTo(140, fy); ctx.lineTo(940, fy); ctx.stroke(); ctx.shadowBlur = 0;
+        const px = 140 + (((lt * (900 + f * 180)) + f * 140) % 800);
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(px, fy, 10, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = "#53e3c6"; ctx.font = "bold 32px 'JetBrains Mono', monospace"; ctx.fillText("FIBER CORE · 9 µm", 340, 982);
+      ctx.restore();
+    }
+    if (w.id === "c7_glow") {
+      el.querySelector(".c7-img").style.transform = `scale(${lerp(1.0, 1.2, eOutCubic(p))})`;
+      const ctx = el.querySelector(".c7-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Optical pulse bursts radiating from glowing fiber tips!
+      [[320, 860], [560, 1060], [720, 980], [450, 1210]].forEach(([ox, oy], k) => {
+        const rp = ((lt * 1.9 + k * 0.25) % 1);
+        ctx.strokeStyle = `rgba(255,138,61,${(1 - rp) * 0.78})`; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(ox, oy, lerp(12, 165, rp), 0, Math.PI * 2); ctx.stroke();
+      });
+    }
+    if (w.id === "c8_bounce") {
+      const ctx = el.querySelector(".c8-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "rgba(83,227,198,0.09)"; ctx.fillRect(0, 620, W, 620);
+      ctx.strokeStyle = "#eef3f1"; ctx.lineWidth = 12;
+      ctx.beginPath(); ctx.moveTo(0, 620); ctx.lineTo(W, 620); ctx.moveTo(0, 1240); ctx.lineTo(W, 1240); ctx.stroke();
+      // 3 simultaneous colored laser rays racing inside glass!
+      const rays = [
+        { col: "#53e3c6", pts: [[0,930],[200,632],[440,1228],[680,632],[920,1228],[1080,940]], spd: 2.6 },
+        { col: "#ff8a3d", pts: [[0,780],[280,1228],[580,632],[860,1228],[1080,820]], spd: 2.1 },
+        { col: "#ffe14a", pts: [[0,1110],[310,632],[610,1228],[910,632],[1080,1040]], spd: 3.0 },
+      ];
+      rays.forEach((ray, ri) => {
+        ctx.strokeStyle = ray.col; ctx.lineWidth = 10; ctx.lineJoin = "round";
+        ctx.shadowColor = ray.col; ctx.shadowBlur = 18;
+        ctx.beginPath(); ray.pts.forEach(([x, y], idx) => idx ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+        ctx.shadowBlur = 0;
+        const uTot = ((lt * ray.spd + ri * 0.4) % (ray.pts.length - 1));
+        const si = Math.floor(uTot), sf = uTot - si;
+        const fx = lerp(ray.pts[si][0], ray.pts[si + 1][0], sf), fy = lerp(ray.pts[si][1], ray.pts[si + 1][1], sf);
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(fx, fy, 16, 0, Math.PI * 2); ctx.fill();
+        // Reflection flash spark at wall bounces!
+        if (fy < 658 || fy > 1202) {
+          ctx.strokeStyle = "#fff"; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.arc(fx, fy, 42, 0, Math.PI * 2); ctx.stroke();
+        }
+      });
+    }
+    if (w.id === "c9_depth") {
+      const dm = Math.round(eInOut(clamp(p / 0.85)) * 8000);
+      el.querySelector(".c9-d").textContent = `${dm.toLocaleString()} M`;
+      const ctx = el.querySelector(".c9-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      drawMarineSnow(ctx, lt, 38, 130);
+      const topY = 490, botY = 1410;
+      // Altitude grid lines
+      [2000, 4000, 6000, 8000].forEach((m) => {
+        const gy = lerp(topY, botY - 82, m / 8000);
+        ctx.strokeStyle = "rgba(83,227,198,0.16)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(54, gy); ctx.lineTo(W - 54, gy); ctx.stroke();
+      });
+      // Textured inverted Mt. Everest peak
+      const mg = ctx.createLinearGradient(290, topY, 290, botY);
+      mg.addColorStop(0, "#1e4b62"); mg.addColorStop(0.7, "#476f82"); mg.addColorStop(1, "#eef3f1");
+      ctx.fillStyle = mg; ctx.strokeStyle = "#eef3f1"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(86, topY); ctx.lineTo(290, botY); ctx.lineTo(494, topY); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#eef3f1"; ctx.font = "bold 24px 'JetBrains Mono', monospace"; ctx.fillText("EVEREST · 8,849M", 136, botY + 46);
+      // Glowing bathyscaphe spotlight plunging down the Japan Trench!
+      const py = lerp(topY + 20, botY - 82, dm / 8000);
+      ctx.fillStyle = "rgba(83,227,198,0.15)"; ctx.fillRect(600, topY, 370, py - topY);
+      const cone = ctx.createRadialGradient(785, py, 10, 785, py + 95, 130);
+      cone.addColorStop(0, "rgba(255,138,61,0.58)"); cone.addColorStop(1, "rgba(255,138,61,0)");
+      ctx.fillStyle = cone; ctx.beginPath(); ctx.moveTo(785, py); ctx.lineTo(665, py + 140); ctx.lineTo(905, py + 140); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#ff8a3d"; ctx.strokeStyle = "#eef3f1"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(785, py, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#ff8a3d"; ctx.font = "bold 26px 'JetBrains Mono', monospace"; ctx.fillText("JAPAN TRENCH", 665, botY + 46);
+      ctx.fillStyle = "#53e3c6"; ctx.font = "bold 24px 'JetBrains Mono', monospace";
+      ctx.fillText(`PRESSURE: ${Math.round(dm * 0.1)} ATM`, 630, Math.max(topY + 48, py - 38));
+      ctx.strokeStyle = "#eef3f1"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(54, topY); ctx.lineTo(W - 54, topY); ctx.stroke();
+    }
+    if (w.id === "c10_shark") {
+      const ctx = el.querySelector(".c10-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      drawMarineSnow(ctx, lt, 35, 80);
+      // Camera recoil shake on chomp!
+      const chompT = p > 0.60 ? (p - 0.60) / 0.40 : 0;
+      const shk = chompT > 0 && chompT < 0.55 ? Math.sin(lt * 95) * 18 * (1 - chompT / 0.55) : 0;
+      ctx.save(); ctx.translate(shk, shk * 0.6);
+      // Glowing pulsing amber cable
+      ctx.strokeStyle = "#ff8a3d"; ctx.lineWidth = 18;
+      ctx.shadowColor = chompT > 0 ? "#e8483c" : "#ff8a3d"; ctx.shadowBlur = chompT > 0 ? 32 : 14;
+      ctx.beginPath(); ctx.moveTo(-20, 1280); ctx.lineTo(W + 20, 1280); ctx.stroke(); ctx.shadowBlur = 0;
+      // Muscular lunging shark silhouette with swaying tail & jaws!
+      const lp = eInOut(clamp(p / 0.62));
+      const sx = lerp(-120, 560, lp), sy = lerp(740, 1145, lp) + Math.sin(lt * 9) * 10;
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(0.32); ctx.scale(2.1, 2.1);
+      const tailW = Math.sin(lt * 16) * 12;
+      ctx.fillStyle = "#224455"; ctx.strokeStyle = "#53e3c6"; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(118, -4); ctx.quadraticCurveTo(45, -42, -48, -26);
+      ctx.lineTo(-108, -62 + tailW); ctx.lineTo(-82, -6 + tailW * 0.5); ctx.lineTo(-116, 40 + tailW); ctx.lineTo(-54, 18);
+      ctx.quadraticCurveTo(22, 34, 80, 18);
+      // Jaw opens before snapping shut!
+      const jaw = p < 0.58 ? 18 : 2;
+      ctx.lineTo(106, 6 + jaw); ctx.lineTo(80, 2); ctx.lineTo(118, -4);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Dorsal + pectoral fins + gills + glowing eye
+      ctx.beginPath(); ctx.moveTo(8, -28); ctx.lineTo(-22, -84); ctx.lineTo(-42, -22); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(16, 16); ctx.lineTo(-14, 58); ctx.lineTo(-28, 18); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#53e3c6"; ctx.lineWidth = 2; [28, 36, 44].forEach((gx) => { ctx.beginPath(); ctx.moveTo(gx, -8); ctx.lineTo(gx - 3, 12); ctx.stroke(); });
+      ctx.fillStyle = "#ff8a3d"; ctx.beginPath(); ctx.arc(82, -10, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      // Electric red spark burst on bite!
+      if (chompT > 0) {
+        for (let k = 0; k < 10; k++) {
+          const a = (k / 10) * Math.PI * 2;
+          ctx.strokeStyle = `rgba(232,72,60,${1 - chompT})`; ctx.lineWidth = 7;
+          ctx.beginPath(); ctx.moveTo(740 + Math.cos(a) * (20 + chompT * 40), 1265 + Math.sin(a) * (20 + chompT * 40));
+          ctx.lineTo(740 + Math.cos(a) * (70 + chompT * 180), 1265 + Math.sin(a) * (70 + chompT * 180)); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+    if (w.id === "c11_armor") {
+      const p2 = el.querySelector(".c11-p2");
+      if (p < 0.44) {
+        p2.style.opacity = "0";
+        el.querySelector(".c11-img").style.transform = `scale(${lerp(1.0, 1.2, p / 0.44)})`;
+        const sc = el.querySelector(".c11-scan").getContext("2d"); sc.clearRect(0, 0, W, H);
+        sc.strokeStyle = "#53e3c6"; sc.lineWidth = 6; sc.setLineDash([28, 18]);
+        sc.save(); sc.translate(540, 960); sc.rotate(lt * 2.2);
+        sc.beginPath(); sc.arc(0, 0, 340, 0, Math.PI * 2); sc.stroke(); sc.restore(); sc.setLineDash([]);
+      } else {
+        p2.style.opacity = String(clamp((p - 0.44) / 0.12));
+        const ctx = el.querySelector(".c11-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+        // Telescoping horizontal exploded cable cutaway!
+        const ex = eOutCubic(clamp((p - 0.46) / 0.36));
+        const cyls = [
+          { x: 90, w: lerp(180, 250, ex), h: 310, col: "#1b313d", lbl: "1. ARMOR" },
+          { x: lerp(130, 340, ex), w: 220, h: 240, col: "#64748b", lbl: "2. STEEL" },
+          { x: lerp(170, 560, ex), w: 210, h: 170, col: "#d97736", lbl: "3. COPPER" },
+          { x: lerp(210, 770, ex), w: 220, h: 92, col: "#53e3c6", lbl: "4. GLASS" },
+        ];
+        cyls.forEach((c) => {
+          const cy = 940;
+          ctx.fillStyle = c.col; ctx.strokeStyle = "#eef3f1"; ctx.lineWidth = 5;
+          ctx.fillRect(c.x, cy - c.h * 0.5, c.w, c.h); ctx.strokeRect(c.x, cy - c.h * 0.5, c.w, c.h);
+          ctx.beginPath(); ctx.ellipse(c.x + c.w, cy, 24, c.h * 0.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#eef3f1"; ctx.font = "bold 24px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+          ctx.fillText(c.lbl, c.x + c.w * 0.5, cy + c.h * 0.5 + 52); ctx.textAlign = "left";
+        });
+      }
+    }
+    if (w.id === "c12_1858") {
+      el.querySelector(".c12-img").style.objectPosition = `${lerp(18, 76, eInOut(p))}% 50%`;
+      el.querySelector(".c12-img").style.transform = `scale(${lerp(1.04, 1.14, p)})`;
+      const ctx = el.querySelector(".c12-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Live racing red telegraph line + Morse-code dots!
+      const px = lerp(160, 920, eInOut(p));
+      ctx.strokeStyle = "#e8483c"; ctx.lineWidth = 9; ctx.setLineDash([20, 12]);
+      ctx.beginPath(); ctx.moveTo(160, 1020); ctx.lineTo(px, 1000); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#ff8a3d"; ctx.beginPath(); ctx.arc(px, 1000, 18, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(7,25,36,0.86)"; ctx.fillRect(54, 1340, 420, 62);
+      ctx.fillStyle = "#ff8a3d"; ctx.font = "bold 28px 'JetBrains Mono', monospace";
+      ctx.fillText("··· --- ··· MORSE 1858", 78, 1380);
+    }
+    if (w.id === "c13_finale") {
+      const split = w.split > 0 ? w.split : w.dur * 0.45;
+      const p1 = el.querySelector(".c13-p1"), p2 = el.querySelector(".c13-p2");
+      if (lt < split) {
+        p1.style.opacity = "1"; p2.style.opacity = "0";
+        const ctx = el.querySelector(".c13-cv").getContext("2d"); ctx.clearRect(0, 0, W, H);
+        drawMarineSnow(ctx, lt, 52, 120);
+        // 3 blazing undersea fiber arcs blasting dozens of packets Mumbai -> NYC!
+        [0, 60, -60].forEach((off, ci) => {
+          ctx.strokeStyle = ci === 1 ? "rgba(255,138,61,0.45)" : "rgba(83,227,198,0.45)"; ctx.lineWidth = 8;
+          ctx.beginPath(); ctx.moveTo(90, 1080); ctx.quadraticCurveTo(540, 1360 + off, 990, 1080); ctx.stroke();
+          for (let k = 0; k < 5; k++) {
+            const u = ((lt * (1.2 + ci * 0.35) + k * 0.2) % 1);
+            const bx = (1 - u) * (1 - u) * 90 + 2 * (1 - u) * u * 540 + u * u * 990;
+            const by = (1 - u) * (1 - u) * 1080 + 2 * (1 - u) * u * (1360 + off) + u * u * 1080;
+            ctx.fillStyle = "#fff"; ctx.shadowColor = "#53e3c6"; ctx.shadowBlur = 16;
+            ctx.beginPath(); ctx.arc(bx, by, 10, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+          }
+        });
+        ctx.fillStyle = "#eef3f1"; ctx.font = "bold 32px 'JetBrains Mono', monospace";
+        ctx.fillText("MUMBAI", 64, 1018); ctx.fillText("NEW YORK", 826, 1018);
+      } else {
+        const lt2 = lt - split, ep = clamp(lt2 / 0.22);
+        p1.style.opacity = String(1 - ep); p2.style.opacity = String(ep);
+        if (lt2 < 0.14) flashOp = Math.max(flashOp, 0.32);
+        const ec = el.querySelector(".c13-end-cv").getContext("2d"); ec.clearRect(0, 0, W, H);
+        drawSunRays(ec, lt, 0.11); drawMarineSnow(ec, lt, 56, 95);
+        el.querySelector(".c13-title").style.transform = `scale(${lerp(1.18, 1.0, eOutBack(clamp(lt2 / 0.34)))})`;
+      }
+    }
+  });
+
+  document.getElementById("flash").style.opacity = String(flashOp);
+  const capEl = document.getElementById("cap");
+  const ch = CAP_CHUNKS.find((c) => t >= c.start && t <= c.end);
+  if (!ch) capEl.innerHTML = "";
+  else capEl.innerHTML = `<span class="cap-pill">${ch.words.map((w) => `<span class="cap-w ${t >= w.start && t < w.end + 0.04 ? "on" : ""}">${w.text}</span>`).join("")}</span>`;
+};
+</script>
+</body>
+</html>

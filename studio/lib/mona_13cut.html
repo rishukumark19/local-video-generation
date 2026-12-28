@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  @font-face { font-family: "Anton"; src: url("../assets/fonts/Anton-Regular.ttf") format("truetype"); font-weight: 400 900; font-display: block; }
+  @font-face { font-family: "DM Serif Display"; src: url("../assets/fonts/DMSerifDisplay-Regular.ttf") format("truetype"); font-weight: 400 900; font-display: block; }
+  @font-face { font-family: "Space Grotesk"; src: url("../assets/fonts/SpaceGrotesk-Bold.ttf") format("truetype"); font-weight: 400 800; font-display: block; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #f3ede1; font-family: "Space Grotesk", sans-serif; }
+  #stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #f3ede1; }
+  .beat { position: absolute; inset: 0; overflow: hidden; display: none; }
+  .paper-bg { position: absolute; inset: 0; background: radial-gradient(circle at 30% 20%, #faf6ec, #ece2cf 85%); }
+  .halftone { position: absolute; inset: 0; opacity: 0.06; background-image: radial-gradient(#111 1px, transparent 1px); background-size: 12px 12px; pointer-events: none; }
+  .full-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .anton { font-family: "Anton", sans-serif; text-transform: uppercase; letter-spacing: 0.01em; line-height: 0.94; }
+  .stamp-red {
+    display: inline-block; padding: 10px 22px; background: #c92a2a; color: #fff;
+    font-family: "Anton", sans-serif; text-transform: uppercase; letter-spacing: 0.04em;
+    box-shadow: 6px 6px 0 #111; border: 4px solid #111;
+  }
+  .tab-tag {
+    display: inline-block; padding: 8px 18px; background: #111; color: #f7c948;
+    font-family: "Anton", sans-serif; text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 80; }
+  #cap {
+    position: absolute; left: 40px; right: 40px; bottom: 130px; z-index: 70;
+    text-align: center; pointer-events: none;
+  }
+  .cap-pill {
+    display: inline-block; padding: 10px 22px; background: #111; color: #f8f4ea;
+    font-family: "Space Grotesk", sans-serif; font-weight: 800; font-size: 38px; line-height: 1.18;
+    box-shadow: 5px 5px 0 #c92a2a; max-width: 96%;
+  }
+  .cap-w { display: inline-block; margin: 0 5px; }
+  .cap-w.on { color: #f7c948; }
+  #prog { position: absolute; top: 0; left: 0; right: 0; height: 9px; background: rgba(17,17,17,0.12); z-index: 90; }
+  #progIn { height: 100%; width: 0%; background: #c92a2a; }
+  #credit { position: absolute; left: 26px; bottom: 26px; z-index: 75; font-size: 18px; font-weight: 700; color: rgba(17,17,17,0.52); }
+  #credit.light { color: rgba(255,255,255,0.68); text-shadow: 0 1px 4px #000; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="beats"></div>
+  <div id="flash"></div>
+  <div id="cap"></div>
+  <div id="prog"><div id="progIn"></div></div>
+  <div id="credit"></div>
+</div>
+<script>
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const eOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+const eOutBack = (t) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const eInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+let CFG = null, WINS = [], CAP_CHUNKS = [], W = 1080, H = 1920;
+
+function mkCanvas(cls) { return `<canvas class="${cls}" width="${W}" height="${H}" style="position:absolute;inset:0;width:100%;height:100%"></canvas>`; }
+
+function drawLimb2Seg(ctx, sx, sy, upperLen, lowerLen, hipAng, kneeBend, thickTop, thickBot, color, ink = "#181614") {
+  const kx = sx + Math.sin(hipAng) * upperLen, ky = sy + Math.cos(hipAng) * upperLen;
+  const lowerAng = hipAng - kneeBend;
+  const ex = kx + Math.sin(lowerAng) * lowerLen, ey = ky + Math.cos(lowerAng) * lowerLen;
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = ink; ctx.lineWidth = thickTop + 9;
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(kx, ky); ctx.stroke();
+  ctx.lineWidth = thickBot + 9;
+  ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(ex, ey); ctx.stroke();
+  ctx.strokeStyle = color; ctx.lineWidth = thickTop;
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(kx, ky); ctx.stroke();
+  ctx.lineWidth = thickBot;
+  ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(ex, ey); ctx.stroke();
+  return { kx, ky, ex, ey, lowerAng };
+}
+
+function drawShoe(ctx, x, y, tilt, fill = "#1c1917") {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
+  ctx.fillStyle = fill; ctx.strokeStyle = "#111"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-14, -4); ctx.lineTo(12, -4); ctx.quadraticCurveTo(30, 0, 34, 10);
+  ctx.lineTo(34, 15); ctx.lineTo(-14, 15); ctx.lineTo(-16, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#3a322c"; ctx.fillRect(-14, 10, 14, 5);
+  ctx.restore();
+}
+
+function drawVectorProfileHead(ctx, hx, hy, role, tilt) {
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(tilt);
+  const skin = "#ebc09b", skinSh = "#d3a17a";
+  ctx.fillStyle = skinSh; ctx.strokeStyle = "#181614"; ctx.lineWidth = 4.5;
+  ctx.fillRect(-10, -2, 20, 30); ctx.strokeRect(-10, -2, 20, 30);
+  ctx.fillStyle = skin; ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(-26, -12); ctx.bezierCurveTo(-28, -42, -6, -54, 14, -46);
+  ctx.lineTo(20, -32); ctx.lineTo(22, -24); ctx.lineTo(31, -8); ctx.lineTo(22, -4);
+  ctx.lineTo(24, 4); ctx.lineTo(20, 8); ctx.lineTo(23, 14);
+  ctx.quadraticCurveTo(21, 24, 8, 24); ctx.quadraticCurveTo(-14, 24, -22, 6);
+  ctx.quadraticCurveTo(-28, -2, -26, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse(-10, -8, 6.5, 10.5, -0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "#181614"; ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.moveTo(8, -25); ctx.quadraticCurveTo(15, -28, 20, -24); ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(14.5, -18, 5, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#181614"; ctx.beginPath(); ctx.arc(16.2, -18, 2.4, 0, Math.PI * 2); ctx.fill();
+  if (role === "guard") {
+    ctx.beginPath(); ctx.moveTo(8, -1); ctx.quadraticCurveTo(20, -8, 31, 2); ctx.quadraticCurveTo(20, 6, 10, 3); ctx.fill();
+    ctx.fillStyle = "#1e354d"; ctx.strokeStyle = "#111"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(-27, -28); ctx.lineTo(-24, -56); ctx.lineTo(18, -58); ctx.lineTo(22, -28); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#c92a2a"; ctx.fillRect(-26, -36, 47, 10);
+    ctx.fillStyle = "#f7c948"; ctx.beginPath(); ctx.arc(13, -44, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#111"; ctx.beginPath(); ctx.moveTo(10, -28); ctx.quadraticCurveTo(36, -24, 40, -17); ctx.lineTo(14, -22); ctx.closePath(); ctx.fill();
+  } else {
+    // 1911 visitor bowler hat + mustache
+    ctx.beginPath(); ctx.moveTo(10, -1); ctx.quadraticCurveTo(20, -6, 29, 1); ctx.quadraticCurveTo(20, 5, 11, 3); ctx.fill();
+    ctx.fillStyle = "#26211d"; ctx.strokeStyle = "#111"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(-2, -31, 36, 7, -0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-2, -34, 24, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#5b4a3e"; ctx.fillRect(-26, -36, 48, 6);
+  }
+  ctx.restore();
+}
+
+function drawLocalRig(ctx, x, footY, sc, phase, role, faceDir = 1, photoHeadImg = null) {
+  const isWalking = Math.abs(phase) > 0.001;
+  const bob = isWalking ? Math.abs(Math.sin(phase)) * -12 * sc : 0;
+  const lean = isWalking ? 0.045 + Math.sin(phase * 2) * 0.015 : 0;
+  const y = footY - 183 * sc; // exact foot-on-ground anchor!
+  ctx.save();
+  ctx.fillStyle = "rgba(17,17,17,0.20)";
+  ctx.beginPath(); ctx.ellipse(x, footY + 6, 68 * sc, 14 * sc, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.translate(x, y + bob); ctx.scale(sc * faceDir, sc); ctx.rotate(lean);
+
+  const pantDark = role === "smock" ? "#262320" : role === "guard" ? "#16293d" : "#3a342e";
+  const pantLight = role === "smock" ? "#3b3632" : role === "guard" ? "#1f3a52" : "#51483f";
+  const coatFill = role === "smock" ? "#fbf8f1" : role === "guard" ? "#1f3a52" : "#59483b";
+  const coatShade = role === "smock" ? "#e5ddd0" : role === "guard" ? "#162b40" : "#42342a";
+  const sleeveFill = role === "smock" ? "#f4efe4" : role === "guard" ? "#1d364f" : "#504034";
+
+  const legA = isWalking ? Math.sin(phase) * 0.56 : 0.04;
+  const kneeA = isWalking ? Math.max(0.06, Math.cos(phase) * 0.58 + 0.14) : 0.04;
+  const legB = isWalking ? Math.sin(phase + Math.PI) * 0.56 : -0.05;
+  const kneeB = isWalking ? Math.max(0.06, Math.cos(phase + Math.PI) * 0.58 + 0.14) : 0.04;
+  const armA = isWalking ? Math.sin(phase + Math.PI) * 0.42 : 0.08;
+  const elbowA = isWalking ? 0.25 + Math.max(0, Math.sin(phase + Math.PI)) * 0.34 : 0.2;
+  const armB = isWalking ? Math.sin(phase) * 0.42 : -0.08;
+  const elbowB = isWalking ? 0.25 + Math.max(0, Math.sin(phase)) * 0.34 : 0.2;
+
+  const ba = drawLimb2Seg(ctx, -6, -98, 56, 52, armB, -elbowB, 22, 18, coatShade);
+  ctx.fillStyle = "#dfb08b"; ctx.strokeStyle = "#181614"; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.arc(ba.ex, ba.ey, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  const bl = drawLimb2Seg(ctx, -6, 18, 76, 74, legB, kneeB, 28, 22, pantDark);
+  drawShoe(ctx, bl.ex, bl.ey + 4, bl.lowerAng * 0.38, "#141210");
+
+  const sway = isWalking ? Math.sin(phase * 2) * 10 + 18 : 6;
+  ctx.fillStyle = coatShade; ctx.strokeStyle = "#181614"; ctx.lineWidth = 4.5;
+  ctx.beginPath(); ctx.moveTo(-26, -110); ctx.lineTo(18, -110); ctx.lineTo(28, 86); ctx.quadraticCurveTo(-8, 96, -42 - sway, 80); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  const fl = drawLimb2Seg(ctx, 4, 18, 76, 74, legA, kneeA, 30, 23, pantLight);
+  drawShoe(ctx, fl.ex, fl.ey + 4, fl.lowerAng * 0.38, "#1f1c19");
+
+  ctx.fillStyle = coatFill; ctx.strokeStyle = "#181614"; ctx.lineWidth = 4.5; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(-28, -116); ctx.quadraticCurveTo(0, -126, 28, -114);
+  ctx.lineTo(36, 4); ctx.quadraticCurveTo(46, 56, 38 + Math.max(0, Math.sin(phase)) * 12, 92);
+  ctx.quadraticCurveTo(-2, 102, -34 - sway * 0.5, 86); ctx.quadraticCurveTo(-34, 12, -28, -116); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  if (role === "smock") {
+    ctx.fillStyle = "#efe9dc"; ctx.strokeStyle = "#181614"; ctx.lineWidth = 3.5;
+    ctx.fillRect(-10, -48, 30, 28); ctx.strokeRect(-10, -48, 30, 28);
+    ctx.fillStyle = "#c92a2a"; ctx.fillRect(-2, -55, 11, 9);
+    ctx.fillStyle = "#222"; [-82, -54, -26, 2, 30, 58].forEach((by) => { ctx.beginPath(); ctx.arc(27, by, 3.2, 0, Math.PI * 2); ctx.fill(); });
+    ctx.fillStyle = "#efe8da"; ctx.beginPath(); ctx.moveTo(26, -114); ctx.lineTo(4, -118); ctx.lineTo(16, -78); ctx.lineTo(31, -94); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (role === "guard") {
+    ctx.fillStyle = "#f7c948"; ctx.fillRect(-14, -120, 34, 10); ctx.strokeRect(-14, -120, 34, 10);
+    ctx.fillStyle = "#111"; ctx.fillRect(-30, -8, 66, 14);
+    ctx.fillStyle = "#f7c948"; ctx.fillRect(10, -10, 18, 18); ctx.strokeRect(10, -10, 18, 18);
+  } else {
+    ctx.fillStyle = "#d9c8ae"; ctx.beginPath(); ctx.moveTo(26, -114); ctx.lineTo(6, -118); ctx.lineTo(14, -76); ctx.lineTo(30, -92); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#222"; [-56, -24, 8, 40].forEach((by) => { ctx.beginPath(); ctx.arc(26, by, 3.5, 0, Math.PI * 2); ctx.fill(); });
+  }
+
+  const fa = drawLimb2Seg(ctx, 2, -98, 56, 52, armA, -elbowA, 25, 20, sleeveFill);
+  ctx.fillStyle = "#ebc09b"; ctx.strokeStyle = "#181614"; ctx.lineWidth = 3.8;
+  ctx.beginPath(); ctx.arc(fa.ex, fa.ey, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  if (photoHeadImg && photoHeadImg.complete) {
+    const bobble = isWalking ? Math.sin(phase) * 0.08 + 0.02 : 0.02;
+    const hw = 96, hh = hw * (photoHeadImg.naturalHeight / photoHeadImg.naturalWidth);
+    ctx.save();
+    ctx.fillStyle = "#d9c7ac"; ctx.strokeStyle = "#181614"; ctx.lineWidth = 3.5;
+    ctx.fillRect(-10, -138, 20, 26); ctx.strokeRect(-10, -138, 20, 26);
+    ctx.translate(4, -128); ctx.rotate(bobble);
+    ctx.fillStyle = "#e0b12a"; ctx.beginPath(); ctx.arc(0, 14, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.shadowColor = "rgba(0,0,0,0.28)"; ctx.shadowBlur = 12; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 6;
+    ctx.drawImage(photoHeadImg, -hw * 0.5, -hh + 8, hw, hh);
+    ctx.restore();
+  } else {
+    drawVectorProfileHead(ctx, 2, -148, role, isWalking ? Math.sin(phase * 2) * 0.03 : 0);
+  }
+  ctx.restore();
+}
+
+function drawWalkingPerson(ctx, x, y, sc, phase, role = "smock", faceDir = 1) {
+  drawLocalRig(ctx, x, y + 250, sc * 0.9, phase, role, faceDir, role === "smock" ? IMGS.peruggiaHead : null);
+}
+
+function drawCutoutSprite(ctx, img, x, footY, targetH, bobOffset, leanAng, faceDir = 1, shadowW = 110) {
+  if (!img) return;
+  const aspect = img.naturalWidth / img.naturalHeight;
+  const dh = targetH, dw = dh * aspect;
+  ctx.fillStyle = "rgba(17,17,17,0.20)";
+  ctx.beginPath(); ctx.ellipse(x, footY + 6, shadowW, 15, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.translate(x, footY + bobOffset);
+  ctx.rotate(leanAng);
+  ctx.scale(faceDir, 1);
+  ctx.shadowColor = "rgba(17,17,17,0.24)";
+  ctx.shadowBlur = 14; ctx.shadowOffsetX = 8; ctx.shadowOffsetY = 10;
+  ctx.drawImage(img, -dw * 0.5, -dh, dw, dh);
+  ctx.restore();
+}
+
+const IMGS = {};
+function preloadImgs(obj) {
+  return Promise.all(Object.entries(obj || {}).map(([k, src]) => new Promise((res) => {
+    if (!src) return res();
+    const im = new Image(); im.onload = () => res(); im.onerror = () => res(); im.src = src; IMGS[k] = im;
+  })));
+}
+
+window.__init = async function (cfg) {
+  CFG = cfg; W = cfg.width || 1080; H = cfg.height || 1920;
+  await preloadImgs(cfg.images);
+  const root = document.getElementById("beats"); root.innerHTML = "";
+  WINS = []; let cur = 0;
+  cfg.beats.forEach((b, i) => {
+    const d = Math.max(1.2, Number(b.duration) || 2.5);
+    WINS.push({ start: cur, end: cur + d, dur: d, id: b.id, dark: Boolean(b.dark), credit: b.credit || "", split: b.split || 0 });
+    cur += d;
+    const div = document.createElement("div"); div.className = "beat"; div.id = `b-${i}`;
+    div.innerHTML = buildBeat(b, cfg.images);
+    root.appendChild(div);
+  });
+  // Build punchy tabloid caption chunks that NEVER bleed across beat cuts
+  CAP_CHUNKS = [];
+  const ws = cfg.words || [];
+  const hasBeatIdx = ws.some((w) => typeof w.beatIdx === "number");
+  if (hasBeatIdx) {
+    WINS.forEach((win, bi) => {
+      const bws = ws.filter((w) => w.beatIdx === bi);
+      for (let i = 0; i < bws.length; i += 4) {
+        const ch = bws.slice(i, i + 4);
+        const end = Math.min(win.end - 0.02, ch[ch.length - 1].end + 0.14);
+        CAP_CHUNKS.push({ start: Math.max(win.start, ch[0].start), end, words: ch });
+      }
+    });
+  } else {
+    for (let i = 0; i < ws.length; i += 4) {
+      const ch = ws.slice(i, i + 4);
+      CAP_CHUNKS.push({ start: ch[0].start, end: ch[ch.length - 1].end + 0.12, words: ch });
+    }
+  }
+  return { totalDur: cur, beats: WINS.length };
+};
+
+function buildBeat(b, imgs) {
+  switch (b.id) {
+    case "b1_news":
+      return `<div class="paper-bg"></div><img class="full-img b1-img" src="${imgs.newspaper}" style="object-position:50% 0%;filter:contrast(1.1) sepia(0.14)" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(243,237,225,0.0) 0%,rgba(243,237,225,0.0) 62%,rgba(17,17,17,0.68) 100%)"></div>
+        <div class="b1-stamp stamp-red" style="position:absolute;left:34%;top:48%;font-size:172px;transform:translate(-50%,-50%) rotate(-8deg)">1911</div>
+        <div class="tab-tag" style="position:absolute;left:50%;bottom:248px;transform:translateX(-50%);font-size:38px;border:4px solid #111">PARIS · AUGUST 21, 1911</div>`;
+
+    case "b2_smock":
+      return `<div class="paper-bg"></div><div class="halftone"></div>
+        <div style="position:absolute;left:0;right:0;top:110px;text-align:center">
+          <div class="tab-tag" style="font-size:38px;margin-bottom:22px">NO GUNS. NO VAULT.</div>
+          <div class="anton b2-h" style="font-size:138px;color:#111">JUST A<br/><span style="color:#c92a2a">WHITE SMOCK</span></div>
+        </div>
+        ${mkCanvas("b2-cv")}`;
+
+    case "b3_vanish":
+      return `<div class="paper-bg"></div><div class="halftone"></div>
+        <div style="position:absolute;left:0;right:0;top:120px;text-align:center">
+          <div class="anton" style="font-size:112px;color:#111">THEN... <span style="color:#c92a2a">GONE.</span></div>
+        </div>
+        <div style="position:absolute;left:50%;top:50%;width:520px;height:750px;transform:translate(-50%,-44%);background:#c7bba4;border:18px solid #111;box-shadow:inset 0 0 40px rgba(0,0,0,0.28)">
+          <div style="position:absolute;left:120px;top:160px;width:24px;height:24px;border-radius:50%;background:#111"></div>
+          <div style="position:absolute;right:120px;top:160px;width:24px;height:24px;border-radius:50%;background:#111"></div>
+          <div style="position:absolute;left:95px;bottom:230px;width:22px;height:22px;border-radius:50%;background:#111"></div>
+          <div style="position:absolute;right:95px;bottom:230px;width:22px;height:22px;border-radius:50%;background:#111"></div>
+          <div class="b3-tag stamp-red" style="position:absolute;left:50%;top:50%;font-size:78px;transform:translate(-50%,-50%) rotate(-9deg);opacity:0">MISSING</div>
+        </div>
+        <div class="b3-mona" style="position:absolute;left:50%;top:50%;width:520px;height:750px;border:16px solid #7d5c2b;box-shadow:18px 24px 0 rgba(17,17,17,0.3);overflow:hidden;transform-origin:center">
+          <img src="${imgs.monalisa}" style="width:100%;height:100%;object-fit:cover" />
+        </div>`;
+
+    case "b4_hooks":
+      return `<div style="position:absolute;inset:0;background:#111"></div>
+        <img class="b4-img" src="${imgs.emptywall}" style="position:absolute;left:0;top:0;transform-origin:0 0" />
+        ${mkCanvas("b4-cv")}
+        <div class="tab-tag" style="position:absolute;left:48px;top:88px;font-size:44px;background:#c92a2a;color:#fff">4 IRON HOOKS</div>`;
+
+    case "b5_coat":
+      return `<div style="position:absolute;inset:0;background:#f2c94c"></div><div class="halftone"></div>
+        <div style="position:absolute;left:0;right:0;top:120px;text-align:center">
+          <div class="anton" style="font-size:128px;color:#111">UNDER<br/>HIS COAT.</div>
+        </div>
+        <div style="position:absolute;left:240px;top:740px;width:600px;height:780px;background:#2b2520;clip-path:polygon(8% 0%,92% 0%,100% 100%,0% 100%);z-index:4"></div>
+        <img class="b5-mona" src="${imgs.monalisa}" style="position:absolute;width:280px;height:410px;object-fit:cover;border:8px solid #111;box-shadow:8px 10px 0 rgba(0,0,0,0.28);transform-origin:center;z-index:8" />
+        <canvas class="b5-cv" width="${W}" height="${H}" style="position:absolute;inset:0;width:100%;height:100%;z-index:12"></canvas>`;
+
+    case "b6_courtyard":
+      return `<div style="position:absolute;inset:0;background:linear-gradient(180deg,#d8e8f2 0%,#f4eee1 70%,#d6cbb3 100%)"></div>
+        <div style="position:absolute;left:48px;top:92px">
+          <div class="tab-tag" style="font-size:42px">WALKED RIGHT OUT</div>
+          <div class="anton" style="font-size:108px;color:#111;margin-top:16px">BROAD<br/><span style="color:#c92a2a">DAYLIGHT.</span></div>
+        </div>
+        ${mkCanvas("b6-cv")}`;
+
+    case "b7_peruggia":
+      return `<img class="full-img b7-img" src="${imgs.peruggia}" style="object-position:50% 18%;filter:grayscale(1) contrast(1.16) brightness(0.95)" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(17,17,17,0.12) 0%,rgba(17,17,17,0.0) 55%,rgba(17,17,17,0.88) 100%)"></div>
+        <div class="b7-bar" style="position:absolute;left:0;right:0;bottom:340px;background:#c92a2a;padding:22px 44px;border-top:8px solid #111;border-bottom:8px solid #111">
+          <div style="font-size:28px;font-weight:800;color:#f7c948;letter-spacing:0.12em">THE THIEF · ARRESTED 1913</div>
+          <div class="anton" style="font-size:112px;color:#fff">VINCENZO<br/>PERUGGIA</div>
+        </div>`;
+
+    case "b8_frame":
+      return `<div class="paper-bg"></div><div class="halftone"></div>
+        <div style="position:absolute;left:0;right:0;top:108px;text-align:center">
+          <div class="tab-tag" style="font-size:38px;margin-bottom:16px">HIS ACTUAL JOB</div>
+          <div class="anton" style="font-size:104px;color:#111">HE BUILT<br/><span style="color:#c92a2a">HER FRAME.</span></div>
+        </div>
+        <div style="position:absolute;left:50%;top:55%;width:480px;height:680px;transform:translate(-50%,-44%)">
+          <img src="${imgs.monalisa}" style="width:100%;height:100%;object-fit:cover;box-shadow:0 20px 44px rgba(0,0,0,0.32)" />
+          <div class="b8-top" style="position:absolute;left:-26px;right:-26px;top:-26px;height:34px;background:#6b4c2f;border:5px solid #111"></div>
+          <div class="b8-bot" style="position:absolute;left:-26px;right:-26px;bottom:-26px;height:34px;background:#6b4c2f;border:5px solid #111"></div>
+          <div class="b8-l" style="position:absolute;top:-26px;bottom:-26px;left:-26px;width:34px;background:#593d24;border:5px solid #111"></div>
+          <div class="b8-r" style="position:absolute;top:-26px;bottom:-26px;right:-26px;width:34px;background:#593d24;border:5px solid #111"></div>
+          <div class="b8-glass" style="position:absolute;inset:0;background:linear-gradient(128deg,rgba(255,255,255,0.45) 0%,rgba(220,242,255,0.18) 38%,transparent 48%,rgba(255,255,255,0.28) 66%,transparent 78%);border:3px solid rgba(255,255,255,0.75)"></div>
+        </div>`;
+
+    case "b9_clock":
+      return `<img class="full-img" src="${imgs.emptywall}" style="filter:brightness(0.45) contrast(1.15)" />
+        <div style="position:absolute;left:0;right:0;top:110px;text-align:center">
+          <div class="anton b9-hrs" style="font-size:178px;color:#f7c948;text-shadow:8px 8px 0 #111">0 HRS</div>
+          <div class="tab-tag" style="font-size:44px;background:#c92a2a;color:#fff;margin-top:8px">NOBODY NOTICED</div>
+        </div>
+        ${mkCanvas("b9-cv")}`;
+
+    case "b10_trunk":
+      return `<div class="paper-bg"></div><div class="halftone"></div>
+        <div class="b10-cal" style="position:absolute;left:50%;top:126px;transform:translateX(-50%);width:300px;background:#fff;border:7px solid #111;box-shadow:10px 10px 0 #c92a2a;text-align:center;z-index:24">
+          <div style="background:#c92a2a;color:#fff;font-family:'Anton',sans-serif;font-size:34px;padding:8px 0;letter-spacing:0.08em">HIDDEN</div>
+          <div class="anton b10-yr" style="font-size:124px;color:#111;padding:14px 0">1911</div>
+        </div>
+        <canvas class="b10-back" width="${W}" height="${H}" style="position:absolute;inset:0;width:100%;height:100%;z-index:4"></canvas>
+        <img class="b10-mona" src="${imgs.monalisa}" style="position:absolute;left:50%;width:270px;height:390px;object-fit:cover;border:7px solid #111;transform:translateX(-50%);z-index:10" />
+        <canvas class="b10-cv" width="${W}" height="${H}" style="position:absolute;inset:0;width:100%;height:100%;z-index:16"></canvas>`;
+
+    case "b11_ignored":
+      return `<div class="paper-bg"></div><div class="halftone"></div>
+        <div style="position:absolute;left:0;right:0;top:120px;text-align:center">
+          <div class="tab-tag" style="font-size:38px">BEFORE 1911</div>
+          <div class="anton" style="font-size:112px;color:#111;margin-top:16px">BARELY<br/>NOTICED.</div>
+        </div>
+        <div style="position:absolute;left:50%;top:36%;width:300px;height:430px;transform:translateX(-50%);border:14px solid #6b4c2f;box-shadow:10px 14px 0 rgba(17,17,17,0.18)">
+          <img src="${imgs.monalisa}" style="width:100%;height:100%;object-fit:cover" />
+        </div>
+        ${mkCanvas("b11-cv")}`;
+
+    case "b12_crowds":
+      return `<img class="full-img b12-img" src="${imgs.emptywall}" style="object-position:50% 34%;filter:contrast(1.12)" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(17,17,17,0.38) 0%,rgba(17,17,17,0.08) 45%,rgba(17,17,17,0.92) 92%)"></div>
+        <div class="b12-stamp stamp-red" style="position:absolute;left:50%;top:220px;font-size:114px;transform:translateX(-50%) rotate(-4deg)">THOUSANDS</div>
+        <div style="position:absolute;left:0;right:0;top:388px;text-align:center"><span class="tab-tag" style="font-size:36px">LINED UP FOR AN EMPTY WALL</span></div>
+        ${mkCanvas("b12-cv")}`;
+
+    case "b13_finale":
+      return `<div class="b13-map" style="position:absolute;inset:0;background:#e4ecf0"><div class="halftone"></div>${mkCanvas("b13-cv")}
+          <div style="position:absolute;left:50px;top:92px"><div class="tab-tag" style="font-size:38px">DEC 1913 · ITALY</div><div class="anton" style="font-size:108px;color:#111;margin-top:12px">CAUGHT IN<br/><span style="color:#c92a2a">FLORENCE.</span></div></div>
+          <div class="b13-caught stamp-red" style="position:absolute;right:74px;top:1230px;font-size:66px;transform:rotate(-8deg);opacity:0">BUSTED</div>
+        </div>
+        <div class="b13-end" style="position:absolute;inset:0;background:#111;opacity:0;overflow:hidden">
+          <img class="full-img b13-news" src="${imgs.newspaper}" style="opacity:0.28;filter:grayscale(1) contrast(1.2)" />
+          <div style="position:absolute;left:50%;top:43%;width:580px;height:820px;transform:translate(-50%,-50%) rotate(-2deg);border:16px solid #f7c948;box-shadow:18px 24px 0 #c92a2a;overflow:hidden">
+            <img class="b13-mona" src="${imgs.monalisa}" style="width:100%;height:100%;object-fit:cover" />
+          </div>
+          <div class="b13-title anton" style="position:absolute;left:40px;right:40px;bottom:280px;text-align:center;font-size:108px;color:#fff;text-shadow:7px 7px 0 #c92a2a">MOST FAMOUS<br/><span style="color:#f7c948">ON EARTH.</span></div>
+        </div>`;
+  }
+  return "";
+}
+
+window.__seek = function (t) {
+  const tot = WINS.length ? WINS[WINS.length - 1].end : 1;
+  document.getElementById("progIn").style.width = `${clamp(t / tot) * 100}%`;
+  let flashOp = 0;
+
+  WINS.forEach((w, i) => {
+    const el = document.getElementById(`b-${i}`);
+    if (t < w.start || t >= w.end + (i === WINS.length - 1 ? 0.1 : 0)) { el.style.display = "none"; return; }
+    el.style.display = "block";
+    const lt = t - w.start, p = clamp(lt / w.dur);
+    if (i > 0 && lt < 0.11) flashOp = Math.max(flashOp, (1 - lt / 0.11) * 0.52);
+    const cred = document.getElementById("credit");
+    cred.textContent = w.credit; cred.className = w.dark ? "light" : "";
+
+    if (w.id === "b1_news") {
+      el.querySelector(".b1-img").style.transform = `scale(${lerp(1.0, 1.14, eOutCubic(p))})`;
+      const st = el.querySelector(".b1-stamp"), sp = eOutBack(clamp(lt / 0.34));
+      st.style.transform = `translate(-50%,-50%) rotate(-8deg) scale(${lerp(2.2, 1.0, sp)})`;
+    }
+    if (w.id === "b2_smock") {
+      const h = el.querySelector(".b2-h"); h.style.transform = `scale(${lerp(1.25, 1.0, eOutBack(clamp(lt / 0.35)))})`;
+      const cv = el.querySelector(".b2-cv"), ctx = cv.getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Floor + museum doorway
+      ctx.fillStyle = "#d9cdb6"; ctx.fillRect(0, 1340, W, 580);
+      ctx.strokeStyle = "#111"; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(0, 1340); ctx.lineTo(W, 1340); ctx.stroke();
+      ctx.fillStyle = "#2b2520"; ctx.fillRect(720, 740, 260, 600); ctx.strokeRect(720, 740, 260, 600);
+      ctx.fillStyle = "#c92a2a"; ctx.fillRect(760, 670, 180, 56);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 34px 'Anton', sans-serif"; ctx.fillText("LOUVRE", 802, 711);
+      // Guard standing near right; thief in white smock walks right past him!
+      const cyc = (lt * 2.25) % 1.0, isPass = cyc >= 0.5, subP = (cyc % 0.5) / 0.5;
+      const bob = isPass ? -9 - Math.sin(subP * Math.PI) * 9 : -Math.sin(subP * Math.PI) * 4;
+      const lean = isPass ? 0.012 : 0.032;
+      const tx = lerp(-140, 910, eInOut(p));
+      if (IMGS.guard && IMGS.guard.complete) {
+        drawCutoutSprite(ctx, IMGS.guard, 645, 1344, 590, 0, 0, 1, 88);
+      } else {
+        drawLocalRig(ctx, 645, 1344, 1.72, 0, "guard", -1, null);
+      }
+      if (IMGS.thiefA && IMGS.thiefA.complete) {
+        const thImg = isPass && IMGS.thiefB && IMGS.thiefB.complete ? IMGS.thiefB : IMGS.thiefA;
+        drawCutoutSprite(ctx, thImg, tx, 1344, isPass ? 580 : 545, bob, lean, 1, isPass ? 85 : 118);
+      } else {
+        drawLocalRig(ctx, tx, 1344, 1.76, lt * 7.8, "smock", 1, IMGS.peruggiaHead || null);
+      }
+    }
+    if (w.id === "b3_vanish") {
+      const m = el.querySelector(".b3-mona");
+      const lift = eInOut(clamp((lt - 0.15) / Math.max(0.9, w.dur * 0.65)));
+      m.style.transform = `translate(calc(-50% + ${lift * 720}px), calc(-44% - ${lift * 220}px)) rotate(${lift * 16}deg)`;
+      const tg = el.querySelector(".b3-tag");
+      const tp = eOutBack(clamp((lt - 0.55) / 0.35));
+      tg.style.opacity = String(clamp((lt - 0.55) / 0.12));
+      tg.style.transform = `translate(-50%,-50%) rotate(-9deg) scale(${lerp(2.0, 1, tp)})`;
+    }
+    if (w.id === "b4_hooks") {
+      const img = el.querySelector(".b4-img");
+      // Zoom smoothly onto the center of emptywall.jpg (640x887) showing all 4 bare hooks!
+      const z = lerp(2.38, 2.98, eInOut(p));
+      const iw = 640 * z, ih = 887 * z;
+      const fx = 0.455, fy = 0.415;
+      const tx = clamp(W * 0.5 - fx * iw, W - iw, 0);
+      const ty = clamp(H * 0.48 - fy * ih, H - ih, 0);
+      img.style.width = `${iw}px`; img.style.height = `${ih}px`; img.style.transform = `translate(${tx}px,${ty}px)`;
+      const cv = el.querySelector(".b4-cv"), ctx = cv.getContext("2d"); ctx.clearRect(0, 0, W, H);
+      const hooks = [
+        [0.391, 0.347, "1"], [0.536, 0.345, "2"], [0.341, 0.486, "3"], [0.573, 0.484, "4"]
+      ];
+      hooks.forEach(([hx, hy, lbl], k) => {
+        const hp = eOutBack(clamp((lt - 0.18 - k * 0.28) / 0.32));
+        if (hp <= 0.02) return;
+        const sx = tx + hx * iw, sy = ty + hy * ih, r = 56 * hp;
+        ctx.strokeStyle = "#c92a2a"; ctx.lineWidth = 9;
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#c92a2a"; ctx.beginPath(); ctx.arc(sx + r * 0.72, sy - r * 0.72, 26 * hp, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.font = `bold ${Math.round(32 * hp)}px 'Anton', sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(lbl, sx + r * 0.72, sy - r * 0.72 + 2);
+      });
+      ctx.textAlign = "left";
+    }
+    if (w.id === "b5_coat") {
+      const m = el.querySelector(".b5-mona");
+      const tuck = eInOut(clamp(lt / Math.max(0.95, w.dur * 0.62)));
+      m.style.left = `${lerp(400, 405, tuck)}px`; m.style.top = `${lerp(440, 920, tuck)}px`;
+      m.style.transform = `scale(${lerp(1.16, 0.72, tuck)}) rotate(${lerp(-10, 2, tuck)}deg)`;
+      m.style.opacity = String(tuck > 0.74 ? lerp(1, 0.0, (tuck - 0.74) / 0.26) : 1);
+      const cv = el.querySelector(".b5-cv"), ctx = cv.getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Tailored white worker smock opening wide, then buttoning shut over the painting!
+      const closeP = eInOut(clamp((lt - 0.82) / 0.62));
+      const gap = lerp(165, 2, closeP);
+      // Sleeves (lining sits behind .b5-mona in DOM so Mona stays clearly visible inside the open coat!)
+      ctx.fillStyle = "#ebe6db"; ctx.strokeStyle = "#111"; ctx.lineWidth = 9;
+      ctx.beginPath(); ctx.moveTo(235, 765); ctx.lineTo(118, 910); ctx.lineTo(96, 1340); ctx.lineTo(212, 1340); ctx.lineTo(250, 980); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(845, 765); ctx.lineTo(962, 910); ctx.lineTo(984, 1340); ctx.lineTo(868, 1340); ctx.lineTo(830, 980); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Left coat panel
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.moveTo(235, 765); ctx.quadraticCurveTo(380, 710, 540 - gap, 738); ctx.lineTo(540 - gap, 1520); ctx.lineTo(186, 1520); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Right coat panel
+      ctx.fillStyle = "#f4f0e6";
+      ctx.beginPath(); ctx.moveTo(845, 765); ctx.quadraticCurveTo(700, 710, 540 + gap, 738); ctx.lineTo(540 + gap, 1520); ctx.lineTo(894, 1520); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Lapel triangles
+      ctx.fillStyle = "#e6dfd1"; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(540 - gap, 738); ctx.lineTo(540 - gap - 98, 738); ctx.lineTo(540 - gap - 36, 980); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(540 + gap, 738); ctx.lineTo(540 + gap + 98, 738); ctx.lineTo(540 + gap + 36, 980); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Chest pocket
+      ctx.strokeStyle = "#111"; ctx.lineWidth = 5;
+      ctx.fillStyle = "#e9e3d5"; ctx.fillRect(280, 980, 108, 96); ctx.strokeRect(280, 980, 108, 96);
+      ctx.fillStyle = "#c92a2a"; ctx.fillRect(298, 968, 42, 16);
+      // Center buttons appear once coat shuts cleanly
+      if (closeP > 0.88) {
+        [990, 1135, 1280].forEach((by) => { ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(540, by, 14, 0, Math.PI * 2); ctx.fill(); });
+      }
+    }
+    if (w.id === "b6_courtyard") {
+      const cv = el.querySelector(".b6-cv"), ctx = cv.getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Louvre courtyard columns scrolling past smoothly
+      ctx.fillStyle = "#c9bca0"; ctx.fillRect(0, 1340, W, 580);
+      const off = (lt * 220) % 280;
+      for (let x = -off; x < W + 280; x += 280) {
+        ctx.fillStyle = "#e5dbc6"; ctx.strokeStyle = "#111"; ctx.lineWidth = 6;
+        ctx.fillRect(x, 660, 110, 680); ctx.strokeRect(x, 660, 110, 680);
+        ctx.fillRect(x - 16, 636, 142, 34); ctx.strokeRect(x - 16, 636, 142, 34);
+      }
+      // Walking figure strolling right past pillars
+      const cyc = (lt * 2.4) % 1.0, isPass = cyc >= 0.5, subP = (cyc % 0.5) / 0.5;
+      const bob = isPass ? -10 - Math.sin(subP * Math.PI) * 10 : -Math.sin(subP * Math.PI) * 4;
+      const tx = lerp(160, 810, p);
+      if (IMGS.thiefA && IMGS.thiefA.complete) {
+        const thImg = isPass && IMGS.thiefB && IMGS.thiefB.complete ? IMGS.thiefB : IMGS.thiefA;
+        drawCutoutSprite(ctx, thImg, tx, 1344, isPass ? 635 : 596, bob, isPass ? 0.012 : 0.032, 1, isPass ? 94 : 130);
+      } else {
+        drawLocalRig(ctx, tx, 1344, 1.92, lt * 8.2, "smock", 1, IMGS.peruggiaHead || null);
+      }
+      // Bright red EXIT arrow
+      ctx.fillStyle = "#c92a2a"; ctx.strokeStyle = "#111"; ctx.lineWidth = 6;
+      const ax = 680 + Math.sin(lt * 7) * 14;
+      ctx.beginPath(); ctx.moveTo(ax, 540); ctx.lineTo(ax + 180, 540); ctx.lineTo(ax + 180, 500); ctx.lineTo(ax + 260, 570); ctx.lineTo(ax + 180, 640); ctx.lineTo(ax + 180, 600); ctx.lineTo(ax, 600); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    if (w.id === "b7_peruggia") {
+      el.querySelector(".b7-img").style.transform = `scale(${lerp(1.06, 1.0, eOutCubic(p))})`;
+      const bar = el.querySelector(".b7-bar");
+      bar.style.transform = `translateX(${(1 - eOutBack(clamp(lt / 0.34))) * -1080}px)`;
+    }
+    if (w.id === "b8_frame") {
+      const cp = eOutBack(clamp(lt / 0.55));
+      el.querySelector(".b8-top").style.transform = `translateY(${(1 - cp) * -280}px)`;
+      el.querySelector(".b8-bot").style.transform = `translateY(${(1 - cp) * 280}px)`;
+      el.querySelector(".b8-l").style.transform = `translateX(${(1 - cp) * -280}px)`;
+      el.querySelector(".b8-r").style.transform = `translateX(${(1 - cp) * 280}px)`;
+      el.querySelector(".b8-glass").style.opacity = String(clamp((lt - 0.55) / 0.45));
+      el.querySelector(".b8-glass").style.transform = `translateY(${(1 - eOutCubic(clamp((lt - 0.55) / 0.45))) * -220}px)`;
+    }
+    if (w.id === "b9_clock") {
+      const hrs = Math.min(28, Math.round(eInOut(clamp(p / 0.85)) * 28));
+      el.querySelector(".b9-hrs").textContent = `${hrs} HRS`;
+      const cv = el.querySelector(".b9-cv"), ctx = cv.getContext("2d"); ctx.clearRect(0, 0, W, H);
+      const cx = W * 0.5, cy = H * 0.58, R = 285;
+      ctx.fillStyle = "#faf5ea"; ctx.strokeStyle = "#111"; ctx.lineWidth = 18;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2 - Math.PI / 2;
+        ctx.strokeStyle = "#111"; ctx.lineWidth = k % 3 === 0 ? 12 : 6;
+        ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * (R - 52), cy + Math.sin(a) * (R - 52)); ctx.lineTo(cx + Math.cos(a) * (R - 22), cy + Math.sin(a) * (R - 22)); ctx.stroke();
+      }
+      // Fast spinning clock hands (28 hours = 2.33 full revolutions!)
+      const hA = (hrs / 12) * Math.PI * 2 - Math.PI / 2;
+      const mA = (eInOut(clamp(p / 0.85)) * 28) * Math.PI * 2 - Math.PI / 2;
+      ctx.strokeStyle = "#111"; ctx.lineWidth = 16; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(hA) * 145, cy + Math.sin(hA) * 145); ctx.stroke();
+      ctx.strokeStyle = "#c92a2a"; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(mA) * 215, cy + Math.sin(mA) * 215); ctx.stroke();
+      ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2); ctx.fill();
+    }
+    if (w.id === "b10_trunk") {
+      // Phase 1: Mona drops cleanly inside trunk (0..0.34) | Phase 2: Lid slams shut (0.34..0.60) | Phase 3: Calendar rips 1911->1912->1913!
+      const drop = eInOut(clamp(lt / (w.dur * 0.42)));
+      const slam = eOutBack(clamp((lt - w.dur * 0.40) / 0.25));
+      const m = el.querySelector(".b10-mona");
+      m.style.top = `${lerp(430, 1085, drop)}px`;
+      m.style.opacity = String(slam > 0.65 ? 0 : 1);
+      const yr = lt < w.dur * 0.56 ? "1911" : lt < w.dur * 0.78 ? "1912" : "1913";
+      el.querySelector(".b10-yr").textContent = yr;
+      const cal = el.querySelector(".b10-cal");
+      cal.style.transform = `translateX(-50%) rotate(${Math.sin(lt * 10) * (lt > w.dur * 0.52 ? 2.5 : 0)}deg) scale(${lt > w.dur * 0.54 ? 1.05 : 0.96})`;
+
+      // Rear interior (behind Mona Lisa)
+      const bk = el.querySelector(".b10-back").getContext("2d"); bk.clearRect(0, 0, W, H);
+      bk.fillStyle = "#2d1c10"; bk.strokeStyle = "#111"; bk.lineWidth = 10;
+      bk.fillRect(210, 995, 660, 75); bk.strokeRect(210, 995, 660, 75);
+      // Interior velvet trim hint
+      bk.fillStyle = "#7a2323"; bk.fillRect(226, 1012, 628, 42);
+
+      // Front trunk panel + arched lid (in front of Mona Lisa so she genuinely drops INSIDE!)
+      const cv = el.querySelector(".b10-cv"), ctx = cv.getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Ground shadow
+      ctx.fillStyle = "rgba(17,17,17,0.16)"; ctx.beginPath(); ctx.ellipse(540, 1465, 360, 24, 0, 0, Math.PI * 2); ctx.fill();
+      // Wooden steamer trunk base
+      ctx.fillStyle = "#6e4727"; ctx.strokeStyle = "#111"; ctx.lineWidth = 10;
+      ctx.fillRect(210, 1040, 660, 410); ctx.strokeRect(210, 1040, 660, 410);
+      // Subtle wooden slats
+      ctx.strokeStyle = "rgba(17,17,17,0.22)"; ctx.lineWidth = 4;
+      [1140, 1245, 1350].forEach((sy) => { ctx.beginPath(); ctx.moveTo(216, sy); ctx.lineTo(864, sy); ctx.stroke(); });
+      // Brass vertical straps + horizontal rim
+      ctx.fillStyle = "#e0b12a"; ctx.strokeStyle = "#111"; ctx.lineWidth = 8;
+      ctx.fillRect(300, 1040, 48, 410); ctx.strokeRect(300, 1040, 48, 410);
+      ctx.fillRect(732, 1040, 48, 410); ctx.strokeRect(732, 1040, 48, 410);
+      ctx.fillStyle = "#523218"; ctx.fillRect(210, 1034, 660, 24); ctx.strokeRect(210, 1034, 660, 24);
+      // Corner iron brackets
+      ctx.fillStyle = "#1d1b18";
+      [[210, 1408], [828, 1408], [210, 1040], [828, 1040]].forEach(([bx, by]) => ctx.fillRect(bx, by, 42, 42));
+      // Lock plate
+      ctx.fillStyle = "#d9aa25"; ctx.strokeStyle = "#111"; ctx.lineWidth = 6;
+      ctx.fillRect(496, 1084, 88, 80); ctx.strokeRect(496, 1084, 88, 80);
+      ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(540, 1118, 9, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(536, 1118, 8, 22);
+      // Hinged arched lid swinging from open (-62 deg) to shut (0 deg)!
+      ctx.save(); ctx.translate(210, 1038);
+      ctx.rotate(lerp(-1.08, 0.0, slam));
+      ctx.fillStyle = "#59381d"; ctx.strokeStyle = "#111"; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -96); ctx.quadraticCurveTo(330, -148, 660, -96); ctx.lineTo(660, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#e0b12a"; ctx.lineWidth = 7;
+      ctx.fillRect(90, -108, 48, 108); ctx.strokeRect(90, -108, 48, 108);
+      ctx.fillRect(522, -108, 48, 108); ctx.strokeRect(522, -108, 48, 108);
+      // Lid hasp clasp crossing down onto trunk rim when shut
+      ctx.fillStyle = "#d9aa25"; ctx.fillRect(306, -24, 48, 56); ctx.strokeRect(306, -24, 48, 56);
+      ctx.restore();
+    }
+    if (w.id === "b11_ignored") {
+      const cv = el.querySelector(".b11-cv"), ctx = cv.getContext("2d"); ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#d9cdb6"; ctx.fillRect(0, 1340, W, 580);
+      ctx.strokeStyle = "#111"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(0, 1340); ctx.lineTo(W, 1340); ctx.stroke();
+      // Casual 1911 visitor in bowler hat walks right past below eye level without stopping!
+      const vx = lerp(-120, 1180, p);
+      const bob = Math.abs(Math.sin(lt * 7.6)) * -14;
+      const lean = Math.sin(lt * 7.6) * 0.028 + 0.015;
+      if (IMGS.visitor && IMGS.visitor.complete) {
+        drawCutoutSprite(ctx, IMGS.visitor, vx, 1344, 520, bob, lean, 1, 95);
+      } else {
+        drawLocalRig(ctx, vx, 1344, 1.56, lt * 7.6, "visitor", 1, null);
+      }
+    }
+    if (w.id === "b12_crowds") {
+      el.querySelector(".b12-img").style.transform = `scale(${lerp(1.0, 1.12, p)})`;
+      const st = el.querySelector(".b12-stamp");
+      st.style.transform = `translateX(-50%) rotate(-4deg) scale(${lerp(1.9, 1.0, eOutBack(clamp(lt / 0.34)))})`;
+      const cv = el.querySelector(".b12-cv"), ctx = cv.getContext("2d"); ctx.clearRect(0, 0, W, H);
+      // Waves of crowd silhouettes rising with faint warm rim-light so heads separate crisply!
+      for (let row = 0; row < 2; row++) {
+        for (let k = 0; k < 11; k++) {
+          const pop = eOutBack(clamp((lt - row * 0.25 - k * 0.08) / 0.32));
+          if (pop <= 0.01) continue;
+          const x = 60 + k * 96 + (row * 44), y = 1360 + row * 125 + (1 - pop) * 180;
+          ctx.fillStyle = row === 0 ? "#24201b" : "#110f0d";
+          ctx.strokeStyle = row === 0 ? "rgba(247,201,72,0.28)" : "rgba(255,255,255,0.16)";
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(x, y - 56, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(x - 46, y - 22, 92, 190, 28); ctx.fill(); ctx.stroke();
+        }
+      }
+    }
+    if (w.id === "b13_finale") {
+      const split = w.split > 0 ? w.split : w.dur * 0.42;
+      const endEl = el.querySelector(".b13-end");
+      cred.className = lt < split ? "" : "light";
+      if (lt < split) {
+        endEl.style.opacity = "0";
+        const cv = el.querySelector(".b13-cv"), ctx = cv.getContext("2d"); ctx.clearRect(0, 0, W, H);
+        // Recognizable France hexagon + Italian boot silhouette + Corsica on pale sea
+        ctx.fillStyle = "#efe5cf"; ctx.strokeStyle = "#111"; ctx.lineWidth = 6; ctx.lineJoin = "round";
+        // France outline
+        ctx.beginPath();
+        [[250,560],[360,550],[435,615],[455,675],[430,740],[460,815],[435,895],[380,930],[310,948],[220,930],[170,855],[195,775],[128,725],[135,665],[205,630]].forEach(([px,py],idx)=>idx?ctx.lineTo(px,py):ctx.moveTo(px,py));
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Italy boot outline
+        ctx.beginPath();
+        [[465,830],[540,812],[605,838],[610,895],[665,975],[738,1055],[810,1135],[868,1180],[855,1215],[795,1195],[772,1268],[740,1278],[722,1210],[660,1135],[595,1055],[525,965],[472,895]].forEach(([px,py],idx)=>idx?ctx.lineTo(px,py):ctx.moveTo(px,py));
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Corsica + Sardinia + Sicily hints
+        ctx.beginPath(); ctx.ellipse(500, 1035, 16, 30, 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(498, 1135, 22, 36, 0.08, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(672, 1300, 44, 22, -0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Paris -> Florence dashed red route
+        const mp = eOutCubic(clamp(lt / (split * 0.72)));
+        ctx.strokeStyle = "#c92a2a"; ctx.lineWidth = 10; ctx.setLineDash([18, 12]);
+        ctx.beginPath(); ctx.moveTo(295, 680); ctx.quadraticCurveTo(510, 620, lerp(295, 610, mp), lerp(680, 965, mp)); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(295, 680, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.fillRect(198, 612, 134, 48); ctx.strokeStyle = "#111"; ctx.lineWidth = 4; ctx.strokeRect(198, 612, 134, 48);
+        ctx.fillStyle = "#111"; ctx.font = "bold 36px 'Anton', sans-serif"; ctx.fillText("PARIS", 224, 650);
+        ctx.fillStyle = "#c92a2a"; ctx.beginPath(); ctx.arc(610, 965, 17, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.fillRect(638, 922, 198, 52); ctx.strokeStyle = "#c92a2a"; ctx.lineWidth = 5; ctx.strokeRect(638, 922, 198, 52);
+        ctx.fillStyle = "#c92a2a"; ctx.font = "bold 36px 'Anton', sans-serif"; ctx.fillText("FLORENCE", 662, 962);
+        const caught = el.querySelector(".b13-caught");
+        const cp = eOutBack(clamp((lt - split * 0.62) / 0.28));
+        caught.style.opacity = String(clamp((lt - split * 0.62) / 0.1));
+        caught.style.transform = `rotate(-8deg) scale(${lerp(2.1, 1, cp)})`;
+      } else {
+        const ep = clamp((lt - split) / 0.22);
+        endEl.style.opacity = String(ep);
+        if (lt - split < 0.14) flashOp = Math.max(flashOp, 0.7);
+        const lt2 = lt - split;
+        el.querySelector(".b13-mona").style.transform = `scale(${lerp(1.0, 1.12, clamp(lt2 / (w.dur - split)))})`;
+        el.querySelector(".b13-news").style.transform = `scale(${lerp(1.08, 1.0, clamp(lt2 / (w.dur - split)))})`;
+        el.querySelector(".b13-title").style.transform = `scale(${lerp(1.22, 1.0, eOutBack(clamp(lt2 / 0.34)))})`;
+      }
+    }
+  });
+
+  document.getElementById("flash").style.opacity = String(flashOp);
+  const capEl = document.getElementById("cap");
+  const ch = CAP_CHUNKS.find((c) => t >= c.start && t <= c.end);
+  if (!ch) capEl.innerHTML = "";
+  else capEl.innerHTML = `<span class="cap-pill">${ch.words.map((w) => `<span class="cap-w ${t >= w.start && t < w.end + 0.04 ? "on" : ""}">${w.text}</span>`).join("")}</span>`;
+};
+</script>
+</body>
+</html>
